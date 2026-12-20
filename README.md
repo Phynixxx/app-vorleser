@@ -13,7 +13,8 @@ Claude (`com.anthropic.claude`) ist standardmäßig ausgewählt.
 - Ruhezeiten mit Von/Bis
 - Mehrere Benachrichtigungen kurz hintereinander werden zu einer Ansage zusammengefasst
 - Wählbare Sprach-Engine, Stimme und Sprechtempo
-- Update-Knopf für neue Versionen aus den GitHub-Releases
+- Update-Knopf für neue Versionen aus den GitHub-Releases, mit Fortschrittsbalken
+- Schnellschalter-Kachel in den Schnelleinstellungen
 - Musik wird während der Ansage kurz leiser gestellt
 - Doppelte Ansagen bei Updates derselben Benachrichtigung werden unterdrückt
 
@@ -29,8 +30,9 @@ Die APK liegt danach unter `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Updates
 Jeder Push auf `main` baut die App auf GitHub und veröffentlicht sie als Release.
-In der App erscheint dann „Neue Version verfügbar“ mit einem Knopf zum Aktualisieren.
-Beim ersten Mal fragt Android, ob App-Vorleser Apps installieren darf.
+In der App erscheint dann „Neue Version verfügbar“ mit einem Knopf zum Aktualisieren und einem Fortschrittsbalken.
+Beim ersten Mal fragt Android, ob App-Vorleser Apps installieren darf. Schlägt Google Play Protect einen Scan vor,
+„App scannen“ wählen.
 
 ## Installieren ohne USB
 APK aufs Handy bringen (z. B. Google Drive oder Chat-Download), antippen, Installation aus dieser Quelle erlauben.

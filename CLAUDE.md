@@ -24,13 +24,17 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `Ruhezeit.kt` – prüft, ob gerade Ruhezeit ist, auch über Mitternacht (reine Logik, hat Unit-Tests)
 - `Speaker.kt` – Sprachausgabe auf Deutsch, senkt währenddessen andere Audio-Wiedergabe ab
 - `Prefs.kt` – Einstellungen
-- `Updater.kt` – prüft GitHub-Releases auf eine neuere Version und übergibt die APK an den Android-Installer
+- `Updater.kt` – liest das neueste GitHub-Release, lädt die APK mit Fortschritt und übergibt sie an den Android-Installer
+- `UpdateController.kt` – prozessweiter Zustand des Updates (Prüfen, Laden, Bereit, Fehler), überlebt das Neuöffnen der App
+- `VorleserTile.kt` – Schnellschalter-Kachel, schaltet den Vorleser an und aus
 - `MainActivity.kt` – Einstellungsbildschirm mit Haken pro App, KI-Deutung, Stimme und Update-Knopf
 
 ## GitHub, Versionen und Updates
 - Repo: https://github.com/Phynixxx/app-vorleser (öffentlich, Quelle der Wahrheit)
-- Jeder Push auf `main` startet `.github/workflows/release.yml`: Unit-Tests, Build, GitHub-Release mit der APK.
-  Die App zeigt neue Releases über den Update-Knopf an.
+- Jeder Push startet `.github/workflows/release.yml`: Unit-Tests, Build und Signaturprüfung.
+  Nur auf `main` entsteht danach ein GitHub-Release mit der APK, das die App über den Update-Knopf anbietet.
+- Größere Änderungen erst auf einem Branch bauen lassen, dann per `git merge --ff-only` nach `main`
+  (kein Merge-Commit, sonst steht „Merge branch …“ als Release-Text in der App).
 - Die Release-Beschreibung ist die Commit-Nachricht. Erste Zeile kurz und auf Deutsch, die App zeigt sie an.
 - versionCode = Minuten seit 1.1.2026 (UTC), lokal und auf GitHub gleich berechnet, damit jeder neue Build ein Update ist.
 - Signatur: GitHub nutzt Yorricks Android-Studio-Debug-Schlüssel aus dem Secret `DEBUG_KEYSTORE_B64`.

@@ -8,28 +8,28 @@ import androidx.compose.runtime.setValue
 /** Beobachtbarer Spiegel der Einstellungen, den alle drei Ansichten teilen. Schreibt jede Änderung sofort in [Prefs]. */
 @Stable
 class SettingsState(private val prefs: Prefs) {
-    var enabled by mutableStateOf(prefs.enabled)
-        private set
-    var onlySound by mutableStateOf(prefs.onlyWhenSoundOn)
-        private set
-    var readContent by mutableStateOf(prefs.readContent)
-        private set
+    private var _enabled by mutableStateOf(prefs.enabled)
+    val enabled: Boolean get() = _enabled
+    private var _onlySound by mutableStateOf(prefs.onlyWhenSoundOn)
+    val onlySound: Boolean get() = _onlySound
+    private var _readContent by mutableStateOf(prefs.readContent)
+    val readContent: Boolean get() = _readContent
     var selected by mutableStateOf(prefs.packages)
         private set
-    var aiEnabled by mutableStateOf(prefs.aiEnabled)
-        private set
-    var apiKey by mutableStateOf(prefs.geminiKey)
-        private set
+    private var _aiEnabled by mutableStateOf(prefs.aiEnabled)
+    val aiEnabled: Boolean get() = _aiEnabled
+    private var _apiKey by mutableStateOf(prefs.geminiKey)
+    val apiKey: String get() = _apiKey
     var aiPackages by mutableStateOf(prefs.aiPackages)
         private set
-    var batchEnabled by mutableStateOf(prefs.batchEnabled)
-        private set
-    var quietEnabled by mutableStateOf(prefs.quietEnabled)
-        private set
-    var quietStart by mutableStateOf(prefs.quietStart)
-        private set
-    var quietEnd by mutableStateOf(prefs.quietEnd)
-        private set
+    private var _batchEnabled by mutableStateOf(prefs.batchEnabled)
+    val batchEnabled: Boolean get() = _batchEnabled
+    private var _quietEnabled by mutableStateOf(prefs.quietEnabled)
+    val quietEnabled: Boolean get() = _quietEnabled
+    private var _quietStart by mutableStateOf(prefs.quietStart)
+    val quietStart: Int get() = _quietStart
+    private var _quietEnd by mutableStateOf(prefs.quietEnd)
+    val quietEnd: Int get() = _quietEnd
     var voiceName by mutableStateOf(prefs.voiceName)
         private set
 
@@ -38,7 +38,7 @@ class SettingsState(private val prefs: Prefs) {
 
     /** Die Kachel kann den Schalter ändern, deshalb bei jeder Rückkehr in die App neu lesen */
     fun refreshEnabled() {
-        enabled = prefs.enabled
+        _enabled = prefs.enabled
     }
 
     /** Nach einem Engine-Wechsel ist die Stimmwahl zurückgesetzt */
@@ -46,20 +46,20 @@ class SettingsState(private val prefs: Prefs) {
         voiceName = prefs.voiceName
     }
 
-    fun setEnabled(on: Boolean) { enabled = on; prefs.enabled = on }
-    fun setOnlySound(on: Boolean) { onlySound = on; prefs.onlyWhenSoundOn = on }
-    fun setReadContent(on: Boolean) { readContent = on; prefs.readContent = on }
-    fun setAiEnabled(on: Boolean) { aiEnabled = on; prefs.aiEnabled = on }
-    fun setBatchEnabled(on: Boolean) { batchEnabled = on; prefs.batchEnabled = on }
-    fun setQuietEnabled(on: Boolean) { quietEnabled = on; prefs.quietEnabled = on }
-    fun setQuietStart(minutes: Int) { quietStart = minutes; prefs.quietStart = minutes }
-    fun setQuietEnd(minutes: Int) { quietEnd = minutes; prefs.quietEnd = minutes }
+    fun setEnabled(on: Boolean) { _enabled = on; prefs.enabled = on }
+    fun setOnlySound(on: Boolean) { _onlySound = on; prefs.onlyWhenSoundOn = on }
+    fun setReadContent(on: Boolean) { _readContent = on; prefs.readContent = on }
+    fun setAiEnabled(on: Boolean) { _aiEnabled = on; prefs.aiEnabled = on }
+    fun setBatchEnabled(on: Boolean) { _batchEnabled = on; prefs.batchEnabled = on }
+    fun setQuietEnabled(on: Boolean) { _quietEnabled = on; prefs.quietEnabled = on }
+    fun setQuietStart(minutes: Int) { _quietStart = minutes; prefs.quietStart = minutes }
+    fun setQuietEnd(minutes: Int) { _quietEnd = minutes; prefs.quietEnd = minutes }
     fun setVoice(id: String) { voiceName = id; prefs.voiceName = id }
     fun commitRate() { prefs.speechRate = rate }
 
     fun setApiKey(key: String) {
         val clean = key.trim()
-        apiKey = clean
+        _apiKey = clean
         prefs.geminiKey = clean
     }
 

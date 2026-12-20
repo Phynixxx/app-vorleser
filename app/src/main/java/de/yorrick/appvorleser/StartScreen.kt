@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 
@@ -81,7 +84,10 @@ fun StartScreen(
         apps?.filter { it.pkg in settings.selected }?.sortedBy { it.label.lowercase() }
     }
     val keySaved = settings.apiKey.isNotBlank()
-    val aiAppCount = settings.aiPackages.count { it in settings.selected }
+    val installedSelected = remember(apps, settings.selected) {
+        apps?.filter { it.pkg in settings.selected }?.map { it.pkg }?.toSet() ?: settings.selected
+    }
+    val aiAppCount = settings.aiPackages.count { it in installedSelected }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -108,6 +114,7 @@ fun StartScreen(
 
             StatusCard(
                 settings = settings,
+                readCount = installedSelected.size,
                 aiPillCount = if (settings.aiEnabled && keySaved) aiAppCount else null,
                 aiBusy = aiBusy,
                 aiStatus = aiStatus,
@@ -121,7 +128,11 @@ fun StartScreen(
                         SettingsRow(
                             shape = shape,
                             title = app.label,
-                            subtitle = if (app.pkg in settings.aiPackages) "mit KI" else "ohne KI",
+                            subtitle = when {
+                                !settings.aiEnabled -> "wird vorgelesen"
+                                app.pkg in settings.aiPackages -> "mit KI"
+                                else -> "ohne KI"
+                            },
                             leading = { AppIcon(app) },
                         )
                     }
@@ -180,7 +191,11 @@ fun StartScreen(
                             if (settings.quietEnabled) openDialog = "quietStart" else settings.setQuietEnabled(true)
                         },
                         trailing = {
-                            Switch(checked = settings.quietEnabled, onCheckedChange = settings::setQuietEnabled)
+                            Switch(
+                                checked = settings.quietEnabled,
+                                onCheckedChange = settings::setQuietEnabled,
+                                modifier = Modifier.semantics { contentDescription = "Ruhezeiten" },
+                            )
                         },
                     )
                 }
@@ -241,12 +256,11 @@ fun StartScreen(
                         title = "Stimme",
                         subtitle = when {
                             !voicesLoaded -> "Wird geladen …"
-                            current == null -> "Keine deutsche Stimme in dieser Engine gefunden"
+                            current == null -> "Keine deutsche Stimme · antippen zum Installieren"
                             settings.voiceName == null -> "${current.label} · automatisch"
                             else -> current.label
                         },
-                        onClick = { openDialog = "voice" },
-                        enabled = voices.isNotEmpty(),
+                        onClick = { if (voices.isEmpty()) actions.openTtsSettings() else openDialog = "voice" },
                     )
                 }
                 row { shape ->
@@ -393,6 +407,7 @@ internal fun appCountText(count: Int): String = if (count == 1) "1 App" else "$c
 @Composable
 private fun StatusCard(
     settings: SettingsState,
+    readCount: Int,
     aiPillCount: Int?,
     aiBusy: Boolean,
     aiStatus: String?,
@@ -400,7 +415,6 @@ private fun StatusCard(
 ) {
     val container = MaterialTheme.colorScheme.primaryContainer
     val onContainer = MaterialTheme.colorScheme.onPrimaryContainer
-    val readCount = settings.selected.size
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -409,7 +423,14 @@ private fun StatusCard(
         colors = CardDefaults.cardColors(containerColor = container, contentColor = onContainer),
     ) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.toggleable(
+                    value = settings.enabled,
+                    role = Role.Switch,
+                    onValueChange = settings::setEnabled,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Box(
                     modifier = Modifier
                         .size(52.dp)
@@ -443,7 +464,7 @@ private fun StatusCard(
                 }
                 Switch(
                     checked = settings.enabled,
-                    onCheckedChange = settings::setEnabled,
+                    onCheckedChange = null,
                     modifier = Modifier.scale(1.2f),
                 )
             }

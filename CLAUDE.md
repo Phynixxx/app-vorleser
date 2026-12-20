@@ -27,7 +27,12 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `Updater.kt` – liest das neueste GitHub-Release, lädt die APK mit Fortschritt und übergibt sie an den Android-Installer
 - `UpdateController.kt` – prozessweiter Zustand des Updates (Prüfen, Laden, Bereit, Fehler), überlebt das Neuöffnen der App
 - `VorleserTile.kt` – Schnellschalter-Kachel, schaltet den Vorleser an und aus
-- `MainActivity.kt` – Einstellungsbildschirm mit Haken pro App, KI-Deutung, Stimme und Update-Knopf
+- `MainActivity.kt` – Activity (Lebenszyklus, Speaker, Update-Anbindung, Berechtigungen) und Navigation zwischen Start, Apps und KI
+- `SettingsState.kt` – beobachtbarer Spiegel der Einstellungen für alle Ansichten, schreibt Änderungen sofort in `Prefs`
+- `Komponenten.kt` – gemeinsame Bausteine: gruppierte Listenzeilen, Abschnittstitel, App-Symbol, Zeit- und Auswahldialog
+- `StartScreen.kt` – Startseite mit Statuskarte, Test-Ansage, Zugriffs- und Update-Karte sowie den Einstellungsgruppen
+- `AppsScreen.kt` – Seite „Apps“ mit Suche, Haken pro App und KI-Haken
+- `KiScreen.kt` – Seite „KI-Deutung“ mit Schalter, Schlüssel, Beispielen und Apps mit KI
 
 ## GitHub, Versionen und Updates
 - Repo: https://github.com/Phynixxx/app-vorleser (öffentlich, Quelle der Wahrheit)

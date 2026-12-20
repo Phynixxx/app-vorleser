@@ -39,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 private val OuterCorner = 24.dp
@@ -184,7 +186,9 @@ fun SectionTitle(text: String) {
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 28.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+        modifier = Modifier
+            .padding(start = 28.dp, end = 16.dp, top = 24.dp, bottom = 8.dp)
+            .semantics { heading() },
     )
 }
 

@@ -396,6 +396,12 @@ private fun MainScreen(
     // Als Name gespeichert, damit die Ansicht ein Neuerstellen der Activity übersteht
     var ansichtName by rememberSaveable { mutableStateOf(Ansicht.START.name) }
     val ansicht = Ansicht.valueOf(ansichtName)
+    // Von der KI-Seite zur Apps-Seite: Zurück führt wieder zur KI-Seite
+    var appsVonKi by rememberSaveable { mutableStateOf(false) }
+    val appsBack = {
+        ansichtName = if (appsVonKi) Ansicht.KI.name else Ansicht.START.name
+        appsVonKi = false
+    }
 
     // Die Kachel kann den Schalter ändern, deshalb bei jeder Rückkehr in die App neu lesen
     LaunchedEffect(resumeCount) { settings.refreshEnabled() }
@@ -407,7 +413,9 @@ private fun MainScreen(
         apps = withContext(Dispatchers.IO) { loadApps(context, prefs.packages) }
     }
 
-    BackHandler(enabled = ansicht != Ansicht.START) { ansichtName = Ansicht.START.name }
+    BackHandler(enabled = ansicht != Ansicht.START) {
+        if (ansicht == Ansicht.APPS) appsBack() else ansichtName = Ansicht.START.name
+    }
 
     when (ansicht) {
         Ansicht.START -> StartScreen(
@@ -429,14 +437,14 @@ private fun MainScreen(
         Ansicht.APPS -> AppsScreen(
             settings = settings,
             apps = apps,
-            onBack = { ansichtName = Ansicht.START.name },
+            onBack = appsBack,
         )
         Ansicht.KI -> KiScreen(
             settings = settings,
             apps = apps,
             aiStatus = aiStatus,
             onGetKey = actions.getKey,
-            onOpenApps = { ansichtName = Ansicht.APPS.name },
+            onOpenApps = { appsVonKi = true; ansichtName = Ansicht.APPS.name },
             onBack = { ansichtName = Ansicht.START.name },
         )
     }

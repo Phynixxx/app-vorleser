@@ -136,7 +136,12 @@ fun KiScreen(
                             title = "Gemini-API-Schlüssel",
                             subtitle = "Gespeichert, endet auf …${saved.takeLast(3)}. Bleibt nur auf deinem Handy.",
                             trailing = {
-                                OutlinedButton(onClick = { draft = ""; editing = true }) { Text("Ändern") }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { settings.setApiKey(""); draft = ""; editing = false }) {
+                                        Text("Entfernen")
+                                    }
+                                    OutlinedButton(onClick = { draft = ""; editing = true }) { Text("Ändern") }
+                                }
                             },
                         )
                     }
@@ -164,11 +169,24 @@ fun KiScreen(
                 row { shape -> ExampleRow(shape, "Claude wartet auf dich", "„Claude hat eine Rückfrage.“") }
                 row { shape -> ExampleRow(shape, "Claude ist fertig oder informiert", "„Hinweis von Claude.“") }
                 row { shape -> ExampleRow(shape, "Erinnerung, z. B. von YAZIO", "„Denk dran, etwas zu trinken.“") }
+                row { shape ->
+                    RowContainer(shape) {
+                        Text(
+                            "Typische Erinnerungen erkennt die App auch ohne KI.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
 
             SectionTitle("Apps mit KI")
             SettingsGroup {
-                if (aiApps.isEmpty()) {
+                if (apps == null) {
+                    row { shape ->
+                        SettingsRow(shape = shape, title = "Apps werden geladen …")
+                    }
+                } else if (aiApps.isEmpty()) {
                     row { shape ->
                         ClickRow(
                             shape = shape,

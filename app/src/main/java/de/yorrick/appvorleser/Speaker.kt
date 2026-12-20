@@ -32,12 +32,12 @@ class Speaker(
     /** Wird bei Fehlern der Sprachausgabe mit einer kurzen Beschreibung aufgerufen (auch von fremden Threads). */
     private val onSpeakError: ((String) -> Unit)? = null,
     private val onReady: ((Speaker) -> Unit)? = null,
-    /** Wird aufgerufen, wenn eine laufende Ansage durch Umdrehen des Handys abgebrochen wurde (auf dem Haupt-Thread). */
-    private val onAbgebrochen: (() -> Unit)? = null,
+    /** Wird aufgerufen, wenn eine laufende Ansage durch Umdrehen des Handys abgebrochen wurde (auf dem Haupt-Thread). Parameter: Näherungssensor war beteiligt. */
+    private val onAbgebrochen: ((Boolean) -> Unit)? = null,
     /** Sätze hinter dem Gong, bei denen tts.speak danach scheiterte. Der Aufrufer sollte sie mit einem neuen Speaker wiederholen. */
     private val onNichtGesprochen: ((List<String>) -> Unit)? = null,
-    /** Direkt vor jedem Nachholen (wartende Sätze, Sätze hinter dem Gong) geprüft. false = verwerfen. Null = immer erlaubt. */
-    private val darfSprechen: (() -> Boolean)? = null,
+    /** Direkt vor jedem Nachholen (wartende Sätze, Sätze hinter dem Gong) geprüft. Liefert den Sperrgrund, null = erlaubt. */
+    private val darfSprechen: (() -> String?)? = null,
     /** Kurze Beschreibung, wenn Sätze verworfen wurden (zu alt oder beim Nachholen gesperrt). */
     private val onVerworfen: ((String) -> Unit)? = null,
 ) : TextToSpeech.OnInitListener {
@@ -112,6 +112,10 @@ class Speaker(
     private var nah: Boolean? = null
     private var nichtFlachOk = false
     private var ferngemeldet = false
+    private val fernStabil = Runnable {
+        ferngemeldet = true
+        pruefeUmdrehen()
+    }
     private var abbruchGeplant = false
     private var wacheLeer = 0
     private val umdrehenAbbruch = Runnable { abbrechen() }
@@ -142,8 +146,10 @@ class Speaker(
             try {
                 if (event.sensor.type == Sensor.TYPE_PROXIMITY) {
                     val fern = event.values[0] >= minOf(event.sensor.maximumRange, NAEHE_FERN_CM)
+                    // „Fern“ zählt erst nach 300 ms, manche Sensoren melden beim Anmelden einmal „fern“ als Startwert
+                    if (fern && nah != false) mainHandler.postDelayed(fernStabil, NICHT_FLACH_STABIL_MS)
+                    if (!fern) mainHandler.removeCallbacks(fernStabil)
                     nah = !fern
-                    if (fern) ferngemeldet = true
                 } else {
                     val flach = event.values[2] < FLACH_Z && kotlin.math.abs(event.values[0]) < FLACH_XY &&
                         kotlin.math.abs(event.values[1]) < FLACH_XY
@@ -214,10 +220,11 @@ class Speaker(
             var zuAlt = 0
             while (pending.isNotEmpty()) {
                 val w = pending.removeFirst()
+                val grund = if (jetzt - w.zeit > MAX_PENDING_ALTER_MS) null else sperrgrund()
                 if (jetzt - w.zeit > MAX_PENDING_ALTER_MS) {
                     zuAlt++
-                } else if (darfSprechen?.invoke() == false) {
-                    onVerworfen?.invoke("Nicht gesprochen (beim Nachholen gesperrt)")
+                } else if (grund != null) {
+                    onVerworfen?.invoke("Nicht gesprochen (beim Nachholen gesperrt: $grund)")
                 } else if (speakNow(w.text, TextToSpeech.QUEUE_ADD, w.mitGong)) {
                     gesprochen++
                 }
@@ -309,12 +316,12 @@ class Speaker(
     }
 
     /** Nimmt die noch wartenden, frischen Sätze mit ihrem ursprünglichen Zeitpunkt heraus, vor [shutdown] aufrufen. */
-    fun uebernehmeWartende(): List<Pair<String, Long>> = synchronized(pending) {
+    fun uebernehmeWartende(): List<Triple<String, Long, Boolean>> = synchronized(pending) {
         val jetzt = SystemClock.elapsedRealtime()
         val (frisch, alt) = pending.partition { jetzt - it.zeit <= MAX_PENDING_ALTER_MS }
         pending.clear()
         if (alt.isNotEmpty()) onVerworfen?.invoke("${alt.size} veraltete wartende Ansagen verworfen")
-        frisch.map { it.text to it.zeit }
+        frisch.map { Triple(it.text, it.zeit, it.mitGong) }
     }
 
     /**
@@ -424,8 +431,20 @@ class Speaker(
     }
 
     private fun serieEnde() {
-        audioManager.abandonAudioFocusRequest(focusRequest)
-        mainHandler.post { sensorAbmelden() }
+        // Auf dem Haupt-Thread prüfen, ob inzwischen eine neue Reihe begonnen hat
+        mainHandler.post {
+            if (aktiv.isEmpty()) {
+                audioManager.abandonAudioFocusRequest(focusRequest)
+                sensorAbmelden()
+            }
+        }
+    }
+
+    /** Grund, warum gerade nicht nachgeholt werden darf, sonst null. Eine Exception der Prüfung sperrt. */
+    private fun sperrgrund(): String? = try {
+        darfSprechen?.invoke()
+    } catch (e: Exception) {
+        "Prüfung fehlgeschlagen"
     }
 
     /** Spielt den Ton im eigenen Prozess (nicht per TTS), [fertig] kommt bei Ende und bei Fehler. Null, wenn es nicht ging. */
@@ -481,8 +500,9 @@ class Speaker(
         freigeben(p)
         val nicht = ArrayList<String>()
         liste.forEach { g ->
-            if (darfSprechen?.invoke() == false) {
-                onVerworfen?.invoke("Nicht gesprochen (beim Nachholen gesperrt)")
+            val grund = sperrgrund()
+            if (grund != null) {
+                onVerworfen?.invoke("Nicht gesprochen (beim Nachholen gesperrt: $grund)")
                 finished(g.id)
             } else if (!sprich(g.id, g.text, g.modus)) {
                 nicht.add(g.text)
@@ -532,6 +552,7 @@ class Speaker(
             nichtFlachOk = false
             ferngemeldet = false
             abbruchGeplant = false
+            mainHandler.removeCallbacks(fernStabil)
             mainHandler.removeCallbacks(nichtFlachStabil)
             mainHandler.removeCallbacks(umdrehenAbbruch)
             sensorAktiv = sm.registerListener(sensorListener, sensor, SensorManager.SENSOR_DELAY_UI, mainHandler)
@@ -540,12 +561,19 @@ class Speaker(
                 sm.registerListener(sensorListener, naehe, SensorManager.SENSOR_DELAY_UI, mainHandler)
         } catch (e: Exception) {
             sensorAktiv = false
+            hatNaehe = false
+            try {
+                sensorManager?.unregisterListener(sensorListener)
+            } catch (e2: Exception) {
+                // nichts zu tun
+            }
         }
     }
 
     private fun sensorAbmelden() {
         mainHandler.removeCallbacks(umdrehenAbbruch)
         mainHandler.removeCallbacks(nichtFlachStabil)
+        mainHandler.removeCallbacks(fernStabil)
         mainHandler.removeCallbacks(wache)
         abbruchGeplant = false
         if (!sensorAktiv) return
@@ -596,7 +624,7 @@ class Speaker(
         synchronized(lock) { aktiv.clear() }
         audioManager.abandonAudioFocusRequest(focusRequest)
         sensorAbmelden()
-        onAbgebrochen?.invoke()
+        onAbgebrochen?.invoke(hatNaehe)
     }
 
     fun shutdown() {

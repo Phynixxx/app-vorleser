@@ -121,13 +121,15 @@ class VorleserService : NotificationListenerService() {
                     protokoll("Vorleser", "${sp.wartendeGesprochen} wartende Ansagen gesprochen", "")
                 }
             },
-            onAbgebrochen = { protokoll("Vorleser", "Ansage durch Umdrehen abgebrochen", "") },
+            onAbgebrochen = { naehe ->
+                protokoll("Vorleser", "Ansage durch Umdrehen abgebrochen (Näherungssensor: ${if (naehe) "ja" else "nein"})", "")
+            },
             onNichtGesprochen = { texte -> mainHandler.post { wiederholeNichtGesprochene(texte) } },
-            darfSprechen = { prefs.enabled && blockierGrund() == null },
+            darfSprechen = { if (!prefs.enabled) "Vorleser aus" else blockierGrund() },
             onVerworfen = { protokoll("Vorleser", it, "") },
         )
         speaker = neu
-        wartende.forEach { (text, zeit) -> neu.speak(text, zeit) }
+        wartende.forEach { (text, zeit, mitGong) -> neu.speak(text, zeit, mitGong) }
         if (grund != null) {
             val uebernommen = if (wartende.isEmpty()) "" else " · ${wartende.size} wartende Ansagen übernommen"
             protokoll("Vorleser", "Sprachausgabe neu gestartet", grund + uebernommen)
@@ -137,13 +139,14 @@ class VorleserService : NotificationListenerService() {
 
     /** Sätze hinter dem Gong, deren Sprachausgabe scheiterte: einmal mit neuem Speaker und ohne Gong, kein weiterer Versuch. */
     private fun wiederholeNichtGesprochene(texte: List<String>) {
+        if (!verbunden || worker == null) return
         texte.forEach { text ->
-            val ausgabe = speaker().speak(text, mitGong = false)
-            protokoll(
-                "Vorleser",
-                if (ausgabe == Speaker.Ausgabe.FEHLER) "Wiederholung fehlgeschlagen" else "Nach Sprachausgabe-Fehler wiederholt",
-                "„$text“",
-            )
+            val ergebnis = when (speaker().speak(text, mitGong = false)) {
+                Speaker.Ausgabe.GESPROCHEN -> "Wiederholt"
+                Speaker.Ausgabe.WARTET -> "Wartet"
+                Speaker.Ausgabe.FEHLER -> "Wiederholung fehlgeschlagen"
+            }
+            protokoll("Vorleser", "$ergebnis (nach Sprachausgabe-Fehler)", "„$text“")
         }
     }
 

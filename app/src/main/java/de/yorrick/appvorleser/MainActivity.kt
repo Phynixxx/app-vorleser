@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
                         appInfo = ::openAppInfo,
                         test = ::speakTest,
                         previewVoice = ::previewVoice,
+                        gongProbe = { ton -> testSpeaker?.gongProbe(ton) },
                         openTtsSettings = ::openTtsSettings,
                         selectEngine = ::selectEngine,
                         getKey = ::openKeyPage,
@@ -167,7 +168,7 @@ class MainActivity : ComponentActivity() {
 
     private fun createSpeaker(): Speaker {
         voicesLoaded = false
-        return Speaker(this) { speaker -> publishSpeakerInfo(speaker) }
+        return Speaker(this, onReady = { speaker -> publishSpeakerInfo(speaker) })
     }
 
     private fun publishSpeakerInfo(speaker: Speaker) {
@@ -195,7 +196,19 @@ class MainActivity : ComponentActivity() {
 
     /** Hörprobe für Stimme und Tempo: schnell, ohne KI */
     private fun previewVoice() {
-        testSpeaker?.preview(Ansage.build("Claude", "Testchat", "Soll ich so weitermachen?", false))
+        vorschau(Ansage.build("Claude", "Testchat", "Soll ich so weitermachen?", false))
+    }
+
+    /** Spricht die Probe. Ist der Speaker fehlgeschlagen, wird er einmal neu erzeugt und der Aufruf einmal wiederholt. */
+    private fun vorschau(text: String, mitGong: Boolean = false) {
+        var sp = testSpeaker ?: return
+        sp.preview(text, mitGong)
+        if (sp.failed) {
+            sp.shutdown()
+            sp = createSpeaker()
+            testSpeaker = sp
+            sp.preview(text, mitGong)
+        }
     }
 
     /** Test-Ansage über den vollen Weg, mit KI-Deutung wenn eingeschaltet */
@@ -210,7 +223,7 @@ class MainActivity : ComponentActivity() {
         val key = prefs.geminiKey
         if (!prefs.aiEnabled || key.isBlank()) {
             aiStatus = if (prefs.aiEnabled) "Für die KI-Deutung fehlt noch der Schlüssel." else null
-            testSpeaker?.preview(fallback)
+            vorschau(fallback, mitGong = true)
             return
         }
         if (aiBusy) return
@@ -227,7 +240,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 aiBusy = false
                 aiStatus = status
-                testSpeaker?.preview(sentence)
+                vorschau(sentence, mitGong = true)
             }
         }.start()
     }
@@ -331,6 +344,7 @@ data class ScreenActions(
     val appInfo: () -> Unit,
     val test: () -> Unit,
     val previewVoice: () -> Unit,
+    val gongProbe: (String) -> Unit,
     val openTtsSettings: () -> Unit,
     val selectEngine: (String) -> Unit,
     val getKey: () -> Unit,

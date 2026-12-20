@@ -4,6 +4,13 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaPlayer
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -25,6 +32,8 @@ class Speaker(
     /** Wird bei Fehlern der Sprachausgabe mit einer kurzen Beschreibung aufgerufen (auch von fremden Threads). */
     private val onSpeakError: ((String) -> Unit)? = null,
     private val onReady: ((Speaker) -> Unit)? = null,
+    /** Wird aufgerufen, wenn eine laufende Ansage durch Umdrehen des Handys abgebrochen wurde (auf dem Haupt-Thread). */
+    private val onAbgebrochen: (() -> Unit)? = null,
 ) : TextToSpeech.OnInitListener {
 
     private val appContext = context.applicationContext
@@ -58,10 +67,55 @@ class Speaker(
     var keineSprache = false
         private set
 
+    /** Wie viele wartende Sätze beim letzten Bereitwerden gesprochen wurden, gilt schon beim Aufruf von onReady. */
+    @Volatile
+    var wartendeGesprochen = 0
+        private set
+
     @Volatile
     private var ready = false
-    private val pending = ArrayDeque<String>()
+    private class Wartend(val text: String, val zeit: Long, val mitGong: Boolean)
+
+    private val pending = ArrayDeque<Wartend>()
     private val outstanding = AtomicInteger(0)
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    // Gong. Alles hier unter `lock`: MediaPlayer-Callbacks kommen auf dem Looper des erzeugenden Threads,
+    // TTS-Callbacks auf Binder-Threads.
+    private val lock = Any()
+    private var gong: MediaPlayer? = null
+    private var probe: MediaPlayer? = null
+    private var gongLaeuft = false
+    private val nachGong = ArrayList<Pair<String, Int>>()
+
+    // Umdrehen. Nur auf dem Haupt-Thread benutzt (Sensor-Callbacks und mainHandler).
+    private val sensorManager: SensorManager? = appContext.getSystemService(SensorManager::class.java)
+    private var sensorAktiv = false
+    private var lageFlach: Boolean? = null
+    private var scharf = false
+    private val umdrehenAbbruch = Runnable { abbrechen() }
+    private val sensorListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            try {
+                val flach = event.values[2] < FLACH_Z && kotlin.math.abs(event.values[0]) < FLACH_XY &&
+                    kotlin.math.abs(event.values[1]) < FLACH_XY
+                if (flach == lageFlach) return
+                lageFlach = flach
+                if (flach) {
+                    // Nur ein Wechsel in die Lage zählt, nicht eine Lage, in der das Handy schon beim Start lag
+                    if (scharf) mainHandler.postDelayed(umdrehenAbbruch, FLACH_STABIL_MS)
+                } else {
+                    scharf = true
+                    mainHandler.removeCallbacks(umdrehenAbbruch)
+                }
+            } catch (e: Exception) {
+                // Ein Sensorfehler darf nie die Ansage stören
+            }
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
 
     @Volatile
     private var cachedVoices: List<Voice> = emptyList()
@@ -107,7 +161,14 @@ class Speaker(
 
         ready = true
         synchronized(pending) {
-            while (pending.isNotEmpty()) speakNow(pending.removeFirst(), TextToSpeech.QUEUE_ADD)
+            val jetzt = SystemClock.elapsedRealtime()
+            var gesprochen = 0
+            while (pending.isNotEmpty()) {
+                val w = pending.removeFirst()
+                if (jetzt - w.zeit > MAX_PENDING_ALTER_MS) continue
+                if (speakNow(w.text, TextToSpeech.QUEUE_ADD, w.mitGong)) gesprochen++
+            }
+            wartendeGesprochen = gesprochen
         }
         onReady?.invoke(this)
     }
@@ -180,38 +241,67 @@ class Speaker(
         if (text.isBlank()) return Ausgabe.FEHLER
         if (!ready) {
             synchronized(pending) {
-                pending.addLast(text)
+                pending.addLast(Wartend(text, SystemClock.elapsedRealtime(), true))
                 while (pending.size > MAX_PENDING) pending.removeFirst()
             }
             return Ausgabe.WARTET
         }
-        return if (speakNow(text, TextToSpeech.QUEUE_ADD)) Ausgabe.GESPROCHEN else Ausgabe.FEHLER
+        return if (speakNow(text, TextToSpeech.QUEUE_ADD, true)) Ausgabe.GESPROCHEN else Ausgabe.FEHLER
     }
 
-    /** Nimmt die noch wartenden Sätze heraus (für einen neuen Speaker), vor [shutdown] aufrufen. */
+    /** Nimmt die noch wartenden, frischen Sätze heraus (für einen neuen Speaker), vor [shutdown] aufrufen. */
     fun uebernehmeWartende(): List<String> = synchronized(pending) {
-        pending.toList().also { pending.clear() }
+        val jetzt = SystemClock.elapsedRealtime()
+        pending.filter { jetzt - it.zeit <= MAX_PENDING_ALTER_MS }.map { it.text }.also { pending.clear() }
     }
 
-    /** Für Hörproben in der App: bricht eine laufende Probe ab und spricht sofort die neue. */
-    fun preview(text: String) {
+    /**
+     * Für Hörproben in der App: bricht eine laufende Probe ab und spricht sofort die neue.
+     * Der Gong kommt nur mit [mitGong] (Test-Ansage), nicht bei Stimme und Tempo.
+     */
+    fun preview(text: String, mitGong: Boolean = false) {
         if (text.isBlank()) return
         if (!ready) {
             synchronized(pending) {
                 pending.clear()
-                pending.addLast(text)
+                pending.addLast(Wartend(text, SystemClock.elapsedRealtime(), mitGong))
             }
             return
         }
+        val verworfen = stopGong()
+        if (verworfen > 0) outstanding.updateAndGet { maxOf(0, it - verworfen) }
         tts.stop()
-        speakNow(text, TextToSpeech.QUEUE_FLUSH)
+        speakNow(text, TextToSpeech.QUEUE_FLUSH, mitGong)
     }
 
-    private fun speakNow(text: String, queueMode: Int): Boolean {
+    /** Spielt einen Gong-Ton zur Probe, unabhängig von Ansagen und Schalter. */
+    fun gongProbe(ton: String) {
+        synchronized(lock) {
+            probe?.let { freigeben(it) }
+            probe = spieleTon(ton) { p ->
+                synchronized(lock) { if (probe === p) probe = null }
+                freigeben(p)
+            }
+        }
+    }
+
+    private fun speakNow(text: String, queueMode: Int, mitGong: Boolean): Boolean {
         applyVoiceAndRate()
         if (outstanding.getAndIncrement() == 0) {
             audioManager.requestAudioFocus(focusRequest)
+            if (prefs.umdrehenStoppt) mainHandler.post { sensorAnmelden() }
+            if (mitGong && prefs.gongAn) startGong()
         }
+        synchronized(lock) {
+            if (gongLaeuft) {
+                nachGong.add(text to queueMode)
+                return true
+            }
+        }
+        return sprich(text, queueMode)
+    }
+
+    private fun sprich(text: String, queueMode: Int): Boolean {
         val result = tts.speak(text, queueMode, null, UUID.randomUUID().toString())
         if (result != TextToSpeech.SUCCESS) {
             failed = true
@@ -222,19 +312,166 @@ class Speaker(
         return true
     }
 
-    private companion object {
+    companion object {
         /** Höchstens so viele Sätze warten auf eine noch nicht bereite Engine, die ältesten fallen raus. */
         const val MAX_PENDING = 5
+
+        /** Wartende Sätze, die älter sind, werden nicht mehr gesprochen. */
+        const val MAX_PENDING_ALTER_MS = 2 * 60 * 1000L
+
+        /** Display nach unten: Schwerkraft zeigt in -z, kaum Neigung. Werte in m/s². */
+        const val FLACH_Z = -8.5f
+        const val FLACH_XY = 2.5f
+        const val FLACH_STABIL_MS = 400L
+
+        val GONG_TOENE = listOf(
+            "weich" to "Weicher Gong",
+            "zwei" to "Zwei Töne",
+            "gloeckchen" to "Glöckchen",
+            "tropfen" to "Tropfen",
+        )
+
+        private fun gongRes(ton: String): Int = when (ton) {
+            "zwei" -> R.raw.gong_zwei
+            "gloeckchen" -> R.raw.gong_gloeckchen
+            "tropfen" -> R.raw.gong_tropfen
+            else -> R.raw.gong_weich
+        }
     }
 
     private fun finished() {
         if (outstanding.decrementAndGet() <= 0) {
             outstanding.set(0)
             audioManager.abandonAudioFocusRequest(focusRequest)
+            mainHandler.post { sensorAbmelden() }
         }
     }
 
+    /** Spielt den Ton im eigenen Prozess (nicht per TTS), [fertig] kommt bei Ende und bei Fehler. Null, wenn es nicht ging. */
+    private fun spieleTon(ton: String, fertig: (MediaPlayer) -> Unit): MediaPlayer? {
+        val mp = MediaPlayer()
+        return try {
+            mp.setAudioAttributes(attrs)
+            appContext.resources.openRawResourceFd(gongRes(ton)).use {
+                mp.setDataSource(it.fileDescriptor, it.startOffset, it.length)
+            }
+            mp.setOnCompletionListener { fertig(it) }
+            mp.setOnErrorListener { p, _, _ -> fertig(p); true }
+            mp.prepare()
+            mp.start()
+            mp
+        } catch (e: Exception) {
+            freigeben(mp)
+            null
+        }
+    }
+
+    private fun freigeben(mp: MediaPlayer) {
+        try {
+            mp.release()
+        } catch (e: Exception) {
+            // schon freigegeben
+        }
+    }
+
+    /** Gong vor der ersten Ansage einer Reihe. Folgende Sätze warten in [nachGong], bis der Ton zu Ende ist. */
+    private fun startGong() {
+        synchronized(lock) {
+            val p = spieleTon(prefs.gongTon, ::gongFertig) ?: return
+            gong = p
+            gongLaeuft = true
+        }
+    }
+
+    private fun gongFertig(p: MediaPlayer) {
+        val liste: List<Pair<String, Int>>
+        synchronized(lock) {
+            if (gong !== p) {
+                freigeben(p)
+                return
+            }
+            gong = null
+            gongLaeuft = false
+            liste = nachGong.toList()
+            nachGong.clear()
+        }
+        freigeben(p)
+        liste.forEach { (text, modus) -> sprich(text, modus) }
+    }
+
+    /** Hält den Gong an und verwirft die Sätze, die auf ihn warten. Liefert, wie viele das waren. */
+    private fun stopGong(): Int {
+        val p: MediaPlayer?
+        val verworfen: Int
+        synchronized(lock) {
+            p = gong
+            gong = null
+            gongLaeuft = false
+            verworfen = nachGong.size
+            nachGong.clear()
+        }
+        if (p != null) {
+            try {
+                p.stop()
+            } catch (e: Exception) {
+                // egal, wird freigegeben
+            }
+            freigeben(p)
+        }
+        return verworfen
+    }
+
+    // Die drei folgenden nur auf dem Haupt-Thread aufrufen.
+
+    private fun sensorAnmelden() {
+        if (sensorAktiv) return
+        try {
+            val sm = sensorManager ?: return
+            val sensor = sm.getDefaultSensor(Sensor.TYPE_GRAVITY)
+                ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                ?: return
+            lageFlach = null
+            scharf = false
+            sensorAktiv = sm.registerListener(sensorListener, sensor, SensorManager.SENSOR_DELAY_UI, mainHandler)
+        } catch (e: Exception) {
+            sensorAktiv = false
+        }
+    }
+
+    private fun sensorAbmelden() {
+        mainHandler.removeCallbacks(umdrehenAbbruch)
+        if (!sensorAktiv) return
+        sensorAktiv = false
+        try {
+            sensorManager?.unregisterListener(sensorListener)
+        } catch (e: Exception) {
+            // nichts zu tun
+        }
+    }
+
+    /** Handy wurde mit dem Display nach unten hingelegt: laufende Ansage beenden. Künftige Ansagen bleiben unberührt. */
+    private fun abbrechen() {
+        if (outstanding.get() == 0) return
+        try {
+            stopGong()
+            synchronized(pending) { pending.clear() }
+            tts.stop()
+        } catch (e: Exception) {
+            // trotzdem aufräumen
+        }
+        outstanding.set(0)
+        audioManager.abandonAudioFocusRequest(focusRequest)
+        sensorAbmelden()
+        onAbgebrochen?.invoke()
+    }
+
     fun shutdown() {
+        mainHandler.post { sensorAbmelden() }
+        stopGong()
+        synchronized(lock) {
+            probe?.let { freigeben(it) }
+            probe = null
+        }
         tts.stop()
         tts.shutdown()
         outstanding.set(0)

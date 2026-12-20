@@ -32,6 +32,12 @@ class SettingsState(private val prefs: Prefs) {
     val quietEnd: Int get() = _quietEnd
     private var _dynamicColor by mutableStateOf(prefs.dynamicColor)
     val dynamicColor: Boolean get() = _dynamicColor
+    private var _gongAn by mutableStateOf(prefs.gongAn)
+    val gongAn: Boolean get() = _gongAn
+    private var _gongTon by mutableStateOf(prefs.gongTon)
+    val gongTon: String get() = _gongTon
+    private var _umdrehenStoppt by mutableStateOf(prefs.umdrehenStoppt)
+    val umdrehenStoppt: Boolean get() = _umdrehenStoppt
     var voiceName by mutableStateOf(prefs.voiceName)
         private set
 
@@ -56,6 +62,9 @@ class SettingsState(private val prefs: Prefs) {
     fun setQuietEnabled(on: Boolean) { _quietEnabled = on; prefs.quietEnabled = on }
     fun setQuietStart(minutes: Int) { _quietStart = minutes; prefs.quietStart = minutes }
     fun setDynamicColor(on: Boolean) { _dynamicColor = on; prefs.dynamicColor = on }
+    fun setGongAn(on: Boolean) { _gongAn = on; prefs.gongAn = on }
+    fun setGongTon(ton: String) { _gongTon = ton; prefs.gongTon = ton }
+    fun setUmdrehenStoppt(on: Boolean) { _umdrehenStoppt = on; prefs.umdrehenStoppt = on }
     fun setQuietEnd(minutes: Int) { _quietEnd = minutes; prefs.quietEnd = minutes }
     fun setVoice(id: String) { voiceName = id; prefs.voiceName = id }
     fun commitRate() { prefs.speechRate = rate }

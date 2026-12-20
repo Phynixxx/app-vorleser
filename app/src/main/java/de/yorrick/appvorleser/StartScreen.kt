@@ -222,6 +222,15 @@ fun StartScreen(
                         onChange = settings::setBatchEnabled,
                     )
                 }
+                row { shape ->
+                    SwitchRow(
+                        shape = shape,
+                        title = "Umdrehen stoppt die Ansage",
+                        subtitle = "Handy mit dem Display nach unten hinlegen, um eine laufende Ansage abzubrechen",
+                        checked = settings.umdrehenStoppt,
+                        onChange = settings::setUmdrehenStoppt,
+                    )
+                }
             }
 
             SectionTitle("Was")
@@ -276,6 +285,26 @@ fun StartScreen(
                         },
                         onClick = { if (voices.isEmpty()) actions.openTtsSettings() else openDialog = "voice" },
                     )
+                }
+                row { shape ->
+                    SwitchRow(
+                        shape = shape,
+                        title = "Gong vor der Ansage",
+                        subtitle = "Kurzer Ton, bevor gesprochen wird",
+                        checked = settings.gongAn,
+                        onChange = settings::setGongAn,
+                    )
+                }
+                if (settings.gongAn) {
+                    row { shape ->
+                        ClickRow(
+                            shape = shape,
+                            title = "Ton",
+                            subtitle = Speaker.GONG_TOENE.firstOrNull { it.first == settings.gongTon }?.second
+                                ?: Speaker.GONG_TOENE.first().second,
+                            onClick = { openDialog = "gong" },
+                        )
+                    }
                 }
                 row { shape ->
                     RowContainer(shape) {
@@ -407,6 +436,16 @@ fun StartScreen(
             extra = {
                 TextButton(onClick = actions.openTtsSettings) { Text("Weitere Stimmen installieren") }
             },
+        )
+        "gong" -> ChoiceDialog(
+            title = "Ton wählen",
+            options = Speaker.GONG_TOENE.map { ChoiceOption(it.first, it.second) },
+            selectedId = settings.gongTon,
+            onSelect = { id ->
+                settings.setGongTon(id)
+                actions.gongProbe(id)
+            },
+            onDismiss = { openDialog = null },
         )
         "quietStart" -> TimeDialog(
             title = "Ruhezeit von",

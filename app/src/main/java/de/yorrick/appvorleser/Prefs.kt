@@ -86,6 +86,21 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_DYNAMIC_COLOR, false)
         set(value) = sp.edit().putBoolean(KEY_DYNAMIC_COLOR, value).apply()
 
+    /** Kurzer Ton vor der Ansage */
+    var gongAn: Boolean
+        get() = sp.getBoolean(KEY_GONG_AN, false)
+        set(value) = sp.edit().putBoolean(KEY_GONG_AN, value).apply()
+
+    /** Gewählter Gong-Ton: weich, zwei, gloeckchen oder tropfen */
+    var gongTon: String
+        get() = sp.getString(KEY_GONG_TON, "weich") ?: "weich"
+        set(value) = sp.edit().putString(KEY_GONG_TON, value).apply()
+
+    /** Handy mit dem Display nach unten hinlegen bricht eine laufende Ansage ab */
+    var umdrehenStoppt: Boolean
+        get() = sp.getBoolean(KEY_UMDREHEN, true)
+        set(value) = sp.edit().putBoolean(KEY_UMDREHEN, value).apply()
+
     fun setPackageEnabled(pkg: String, on: Boolean) {
         packages = if (on) packages + pkg else packages - pkg
     }
@@ -110,5 +125,8 @@ class Prefs(context: Context) {
         private const val KEY_QUIET_START = "quiet_start"
         private const val KEY_QUIET_END = "quiet_end"
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        private const val KEY_GONG_AN = "gong_an"
+        private const val KEY_GONG_TON = "gong_ton"
+        private const val KEY_UMDREHEN = "umdrehen_stoppt"
     }
 }

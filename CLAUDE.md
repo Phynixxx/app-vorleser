@@ -22,7 +22,9 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `Regeln.kt` – feste Regeln für typische Erinnerungen (Wasser, Essen, Medikamente), greifen vor der KI
 - `Sammelansage.kt` – fasst mehrere Benachrichtigungen zu einer Ansage zusammen (reine Logik, hat Unit-Tests)
 - `Ruhezeit.kt` – prüft, ob gerade Ruhezeit ist, auch über Mitternacht (reine Logik, hat Unit-Tests)
-- `Speaker.kt` – Sprachausgabe auf Deutsch, senkt währenddessen andere Audio-Wiedergabe ab
+- `Speaker.kt` – Sprachausgabe auf Deutsch, senkt währenddessen andere Audio-Wiedergabe ab, spielt optional einen Gong
+  vor der Ansage (MediaPlayer im eigenen Prozess) und bricht die Ansage ab, wenn das Handy mit dem Display nach unten hingelegt wird
+- `tools/toene.py` – erzeugt die vier Gong-Töne selbst (numpy, ffmpeg); Ergebnis: `res/raw/gong_*.ogg`
 - `Prefs.kt` – Einstellungen
 - `Updater.kt` – liest das neueste GitHub-Release, lädt die APK mit Fortschritt und übergibt sie an den Android-Installer
 - `UpdateController.kt` – prozessweiter Zustand des Updates (Prüfen, Laden, Bereit, Fehler), überlebt das Neuöffnen der App
@@ -77,6 +79,8 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - Sammelansage (Standard an): Benachrichtigungen innerhalb von 3 Sekunden ergeben eine gemeinsame Ansage,
   Rückfragen werden zuerst genannt. Eine einzelne Benachrichtigung wird normal angesagt.
 - Gemini Nano auf dem Gerät scheidet aus: Pixel 8 Pro nicht unterstützt, Hintergrundnutzung blockiert.
+- Gong vor der Ansage: Standard aus, vier selbst erzeugte Töne zur Auswahl.
+- Umdrehen stoppt die Ansage: Standard an, wirkt nur auf eine laufende Ansage, nie auf künftige.
 - Stimme: wählbare Sprach-Engine (z. B. SherpaTTS mit Piper-Stimme „thorsten“, kostenlos und offline) und Stimme.
 
 ## Subagenten in diesem Projekt

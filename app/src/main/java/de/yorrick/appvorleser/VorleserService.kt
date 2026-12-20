@@ -93,7 +93,16 @@ class VorleserService : NotificationListenerService() {
         }
         val wartende = current?.uebernehmeWartende().orEmpty()
         current?.shutdown()
-        val neu = Speaker(this, onSpeakError = { protokoll("Vorleser", "Sprachausgabe-Fehler", it) })
+        val neu = Speaker(
+            this,
+            onSpeakError = { protokoll("Vorleser", "Sprachausgabe-Fehler", it) },
+            onReady = { sp ->
+                if (sp.wartendeGesprochen > 0) {
+                    protokoll("Vorleser", "${sp.wartendeGesprochen} wartende Ansagen gesprochen", "")
+                }
+            },
+            onAbgebrochen = { protokoll("Vorleser", "Ansage durch Umdrehen abgebrochen", "") },
+        )
         speaker = neu
         wartende.forEach { neu.speak(it) }
         if (grund != null) {

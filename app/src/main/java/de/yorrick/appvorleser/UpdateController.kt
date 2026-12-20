@@ -38,10 +38,6 @@ object UpdateController {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Wird von der Activity in onResume/onPause gesetzt */
-    @Volatile
-    var inForeground = false
-
     /** Setzt den Zustand atomar, wenn die Phase passt. Gibt den vorherigen Zustand zurück, sonst null. */
     private fun transition(allowed: Set<Phase>, to: (State) -> State): State? {
         while (true) {
@@ -52,16 +48,35 @@ object UpdateController {
     }
 
     fun check(manual: Boolean) {
-        val prev = transition(setOf(Phase.IDLE, Phase.AVAILABLE, Phase.ERROR)) {
+        val prev = transition(setOf(Phase.IDLE, Phase.AVAILABLE, Phase.ERROR, Phase.READY)) {
             it.copy(phase = Phase.CHECKING, message = if (manual) "Suche nach Updates …" else it.message)
         } ?: return
         scope.launch {
             try {
                 val latest = Updater.latest()
+                val current = _state.value
+                val sameVersion = current.release == null || current.release.versionCode == latest?.versionCode
                 _state.value = when {
                     latest == null -> State(message = if (manual) "Auf GitHub gibt es noch keine Version." else null)
                     latest.versionCode > BuildConfig.VERSION_CODE ->
-                        State(Phase.AVAILABLE, release = latest, message = "Version ${latest.name} ist verfügbar.")
+                        if (prev.phase == Phase.READY && prev.release?.versionCode == latest.versionCode &&
+                            prev.apk?.exists() == true
+                        ) {
+                            prev.copy(
+                                message = if (manual) {
+                                    "Version ${latest.name} ist geladen. Tippe auf „Installieren“."
+                                } else {
+                                    prev.message
+                                },
+                            )
+                        } else {
+                            State(
+                                Phase.AVAILABLE,
+                                release = latest,
+                                message = "Version ${latest.name} ist verfügbar.",
+                                resumeAfterPermission = current.resumeAfterPermission && sameVersion,
+                            )
+                        }
                     else -> State(message = if (manual) "Du hast die neueste Version." else null)
                 }
             } catch (e: CancellationException) {
@@ -78,9 +93,10 @@ object UpdateController {
     fun start(context: Context) {
         val app = context.applicationContext
         val release = _state.value.release ?: return
-        transition(setOf(Phase.AVAILABLE, Phase.ERROR)) {
+        transition(setOf(Phase.AVAILABLE, Phase.ERROR, Phase.READY)) {
             it.copy(
                 phase = Phase.DOWNLOADING,
+                autoInstallDone = false,
                 progress = null,
                 apk = null,
                 message = null,
@@ -104,7 +120,6 @@ object UpdateController {
                         apk = apk,
                         progress = 1f,
                         message = "Download fertig. Bitte die Installation bestätigen.",
-                        autoInstallDone = !inForeground,
                     )
                 }
             } catch (e: CancellationException) {

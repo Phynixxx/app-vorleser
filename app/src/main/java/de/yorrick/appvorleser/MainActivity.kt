@@ -115,13 +115,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         testSpeaker = createSpeaker()
+        // War der Prozess beendet, während der Nutzer die Erlaubnis erteilt hat, hier weitermachen
+        if (savedInstanceState?.getBoolean(KEY_RESUME_AFTER_PERMISSION) == true) UpdateController.expectPermission()
         UpdateController.check(manual = false)
-        // Öffnet den Android-Installer einmal pro Download, wenn die App dabei im Vordergrund ist
+        // Solange die App im Vordergrund ist: nach der Erlaubnis den Download starten und den Installer
+        // einmal pro Download automatisch öffnen (auch wenn der Download im Hintergrund fertig wurde)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 UpdateController.state.collect { state ->
+                    val phase = state.phase
+                    if (state.resumeAfterPermission &&
+                        (phase == UpdateController.Phase.AVAILABLE || phase == UpdateController.Phase.ERROR) &&
+                        packageManager.canRequestPackageInstalls()
+                    ) {
+                        UpdateController.start(applicationContext)
+                    }
                     val apk = state.apk
-                    if (apk != null && UpdateController.claimAutoInstall()) Updater.install(this@MainActivity, apk)
+                    if (apk != null && apk.exists() && UpdateController.claimAutoInstall()) {
+                        Updater.install(this@MainActivity, apk)
+                    }
                 }
             }
         }
@@ -159,14 +171,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        UpdateController.inForeground = true
         resumeCount++
-        if (UpdateController.state.value.resumeAfterPermission) {
-            if (packageManager.canRequestPackageInstalls()) {
-                UpdateController.start(applicationContext)
-            } else {
-                UpdateController.permissionDenied()
-            }
+        val update = UpdateController.state.value
+        if (update.resumeAfterPermission && update.phase != UpdateController.Phase.CHECKING &&
+            !packageManager.canRequestPackageInstalls()
+        ) {
+            UpdateController.permissionDenied()
         }
         listenerGranted = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         // Neu installierte Stimmen und Engines übernehmen, wenn man aus den Android-Einstellungen zurückkommt.
@@ -180,9 +190,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onPause() {
-        UpdateController.inForeground = false
-        super.onPause()
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_RESUME_AFTER_PERMISSION, UpdateController.state.value.resumeAfterPermission)
+    }
+
+    // Das Herunterziehen der Schnelleinstellungen löst kein onPause/onResume aus, nimmt aber den Fokus
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) resumeCount++
     }
 
     override fun onDestroy() {
@@ -260,9 +276,13 @@ class MainActivity : ComponentActivity() {
 
     private fun installUpdate() {
         val state = UpdateController.state.value
+        val apk = state.apk
+        if (state.phase == UpdateController.Phase.READY && apk != null && apk.exists()) {
+            Updater.install(this, apk)
+            return
+        }
         when (state.phase) {
-            UpdateController.Phase.READY -> state.apk?.let { Updater.install(this, it) }
-            UpdateController.Phase.AVAILABLE, UpdateController.Phase.ERROR -> {
+            UpdateController.Phase.AVAILABLE, UpdateController.Phase.ERROR, UpdateController.Phase.READY -> {
                 if (packageManager.canRequestPackageInstalls()) {
                     UpdateController.start(applicationContext)
                 } else {
@@ -283,8 +303,18 @@ class MainActivity : ComponentActivity() {
             Icon.createWithResource(this, R.drawable.ic_tile),
             mainExecutor,
         ) { result ->
-            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
-                Toast.makeText(this, "Die Kachel ist schon in den Schnelleinstellungen.", Toast.LENGTH_SHORT).show()
+            when (result) {
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> Unit
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> Toast.makeText(
+                    applicationContext,
+                    "Die Kachel ist schon in den Schnelleinstellungen.",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                else -> Toast.makeText(
+                    applicationContext,
+                    "Schnelleinstellungen ganz aufziehen, auf den Stift tippen und „Vorleser“ hineinziehen.",
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         }
     }
@@ -326,6 +356,8 @@ class MainActivity : ComponentActivity() {
         )
     }
 }
+
+private const val KEY_RESUME_AFTER_PERMISSION = "resumeAfterPermission"
 
 data class AppEntry(val pkg: String, val label: String, val icon: ImageBitmap?)
 
@@ -868,6 +900,9 @@ private fun UpdateCard(update: UpdateUi, onInstall: () -> Unit) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 Spacer(Modifier.height(12.dp))
+            } else if (state.phase == UpdateController.Phase.CHECKING) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
             }
             val buttonText = when (state.phase) {
                 UpdateController.Phase.DOWNLOADING ->
@@ -881,11 +916,13 @@ private fun UpdateCard(update: UpdateUi, onInstall: () -> Unit) {
                 enabled = state.phase != UpdateController.Phase.DOWNLOADING &&
                     state.phase != UpdateController.Phase.CHECKING,
             ) { Text(buttonText) }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Fragt Google Play Protect nach einem Scan, wähle „App scannen“. Das dauert nur ein paar Sekunden.",
-                style = MaterialTheme.typography.bodySmall,
-            )
+            if (state.phase == UpdateController.Phase.DOWNLOADING || state.phase == UpdateController.Phase.READY) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Schlägt Google Play Protect einen Scan vor, wähle „App scannen“.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             if (state.message != null) {
                 Spacer(Modifier.height(8.dp))
                 Text(state.message, style = MaterialTheme.typography.bodySmall)

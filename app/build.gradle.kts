@@ -23,6 +23,19 @@ android {
         versionName = appVersionName
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // Auf GitHub zeigt DEBUG_KEYSTORE_PATH auf Yorricks Debug-Schlüssel aus dem Secret.
+            // Lokal nimmt Android Studio wie gewohnt den Standard-Schlüssel aus ~/.android.
+            System.getenv("DEBUG_KEYSTORE_PATH")?.let { path ->
+                storeFile = file(path)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

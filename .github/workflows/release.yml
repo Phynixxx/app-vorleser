@@ -37,8 +37,8 @@ jobs:
             echo "::warning::Das Secret DEBUG_KEYSTORE_B64 fehlt. Es wird nur getestet und gebaut, aber nichts veröffentlicht."
             echo "CAN_RELEASE=false" >> "$GITHUB_ENV"
           else
-            mkdir -p ~/.android
-            echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "$DEBUG_KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/debug.keystore"
+            echo "DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
             echo "CAN_RELEASE=true" >> "$GITHUB_ENV"
           fi
 
@@ -51,6 +51,22 @@ jobs:
 
       - name: Testen und bauen
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+      - name: Signatur prüfen
+        # Nur veröffentlichen, wenn die APK mit Yorricks Schlüssel signiert ist.
+        # Sonst würde Android das Update über die installierte App ablehnen.
+        if: env.CAN_RELEASE == 'true'
+        run: |
+          EXPECTED="FD:5C:BF:7C:E7:2F:E9:5E:94:BE:37:A1:0A:04:BF:4F:DF:AA:47:C7:94:FE:48:7A:3D:17:1D:C4:C9:38:9F:EC"
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          ACTUAL=$("$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk \
+            | grep -m1 "SHA-256 digest" | sed 's/.*: //' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          echo "Erwartet: $EXPECTED"
+          echo "Gefunden: $ACTUAL"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::Die APK ist nicht mit dem erwarteten Schlüssel signiert. Secret DEBUG_KEYSTORE_B64 prüfen."
+            exit 1
+          fi
 
       - name: Release veröffentlichen
         if: env.CAN_RELEASE == 'true'

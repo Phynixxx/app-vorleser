@@ -43,6 +43,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItem
@@ -56,11 +57,13 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -403,6 +406,11 @@ private fun MainScreen(
     var aiEnabled by remember { mutableStateOf(prefs.aiEnabled) }
     var apiKey by remember { mutableStateOf(prefs.geminiKey) }
     var openDialog by remember { mutableStateOf<String?>(null) }
+    var aiPackages by remember { mutableStateOf(prefs.aiPackages) }
+    var batchEnabled by remember { mutableStateOf(prefs.batchEnabled) }
+    var quietEnabled by remember { mutableStateOf(prefs.quietEnabled) }
+    var quietStart by remember { mutableStateOf(prefs.quietStart) }
+    var quietEnd by remember { mutableStateOf(prefs.quietEnd) }
 
     // Nach einem Engine-Wechsel ist die Stimmwahl zurückgesetzt
     LaunchedEffect(voices) { selectedVoice = prefs.voiceName }
@@ -464,6 +472,46 @@ private fun MainScreen(
                         checked = readContent,
                         onChange = { readContent = it; prefs.readContent = it },
                     )
+                    SwitchRow(
+                        title = "Mehrere zusammenfassen",
+                        subtitle = "Kommen mehrere Benachrichtigungen kurz hintereinander, gibt es eine gemeinsame Ansage",
+                        checked = batchEnabled,
+                        onChange = { batchEnabled = it; prefs.batchEnabled = it },
+                    )
+                }
+            }
+
+            item {
+                SectionTitle("Ruhezeiten")
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                ) {
+                    SwitchRow(
+                        title = "Ruhezeiten",
+                        subtitle = "In dieser Zeit wird nie vorgelesen",
+                        checked = quietEnabled,
+                        onChange = { quietEnabled = it; prefs.quietEnabled = it },
+                    )
+                    if (quietEnabled) Row(Modifier.fillMaxWidth()) {
+                        ListItem(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { openDialog = "quietStart" },
+                            headlineContent = { Text("Von") },
+                            supportingContent = { Text(Ruhezeit.format(quietStart)) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                        ListItem(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { openDialog = "quietEnd" },
+                            headlineContent = { Text("Bis") },
+                            supportingContent = { Text(Ruhezeit.format(quietEnd)) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                    }
                 }
             }
 
@@ -476,8 +524,9 @@ private fun MainScreen(
                 ) {
                     SwitchRow(
                         title = "Mit Gemini deuten",
-                        subtitle = "Kostenlos, braucht Internet. Der Text der Benachrichtigung geht an Google " +
-                            "und darf dort zur Verbesserung genutzt werden. Ohne Internet gibt es die einfache Ansage.",
+                        subtitle = "Kostenlos, braucht Internet. Gilt nur für Apps, die unten in der Liste " +
+                            "„KI“ markiert haben. Deren Text geht an Google und darf dort zur Verbesserung " +
+                            "genutzt werden. Erinnerungen wie „Wasser trinken“ erkennt die App auch ohne KI.",
                         checked = aiEnabled,
                         onChange = { aiEnabled = it; prefs.aiEnabled = it },
                     )
@@ -630,6 +679,11 @@ private fun MainScreen(
                             prefs.setPackageEnabled(app.pkg, on)
                             selected = prefs.packages
                         },
+                        aiAllowed = app.pkg in aiPackages,
+                        onAiChange = { on ->
+                            prefs.setAiAllowed(app.pkg, on)
+                            aiPackages = prefs.aiPackages
+                        },
                     )
                 }
             }
@@ -648,6 +702,26 @@ private fun MainScreen(
             },
             onDismiss = { openDialog = null },
         )
+        "quietStart" -> TimeDialog(
+            title = "Ruhezeit von",
+            initialMinutes = quietStart,
+            onConfirm = { minutes ->
+                quietStart = minutes
+                prefs.quietStart = minutes
+                openDialog = null
+            },
+            onDismiss = { openDialog = null },
+        )
+        "quietEnd" -> TimeDialog(
+            title = "Ruhezeit bis",
+            initialMinutes = quietEnd,
+            onConfirm = { minutes ->
+                quietEnd = minutes
+                prefs.quietEnd = minutes
+                openDialog = null
+            },
+            onDismiss = { openDialog = null },
+        )
         "engine" -> ChoiceDialog(
             title = "Sprach-Engine wählen",
             options = engines,
@@ -659,6 +733,32 @@ private fun MainScreen(
             onDismiss = { openDialog = null },
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeDialog(
+    title: String,
+    initialMinutes: Int,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state = rememberTimePickerState(
+        initialHour = initialMinutes / 60,
+        initialMinute = initialMinutes % 60,
+        is24Hour = true,
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { TimePicker(state = state) },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) { Text("OK") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Abbrechen") }
+        },
+    )
 }
 
 @Composable
@@ -791,8 +891,15 @@ private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChan
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppRow(app: AppEntry, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun AppRow(
+    app: AppEntry,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    aiAllowed: Boolean,
+    onAiChange: (Boolean) -> Unit,
+) {
     ListItem(
         modifier = Modifier
             .padding(horizontal = 8.dp)
@@ -806,7 +913,19 @@ private fun AppRow(app: AppEntry, checked: Boolean, onChange: (Boolean) -> Unit)
             }
         },
         headlineContent = { Text(app.label) },
-        trailingContent = { Checkbox(checked = checked, onCheckedChange = null) },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (checked) {
+                    FilterChip(
+                        selected = aiAllowed,
+                        onClick = { onAiChange(!aiAllowed) },
+                        label = { Text("KI") },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Checkbox(checked = checked, onCheckedChange = null)
+            }
+        },
     )
 }
 

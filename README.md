@@ -8,6 +8,10 @@ Claude (`com.anthropic.claude`) ist standardmäßig ausgewählt.
 - „Nur wenn Ton an ist“: still bei Lautlos, Vibration, Bitte nicht stören und während Anrufen
 - Kurzhinweis („Claude hat eine Rückfrage.“ oder „Hinweis von Claude.“) oder auf Wunsch mit Inhalt
 - KI-Deutung über die kostenlose Gemini API (eigener Schlüssel, wird nur auf dem Handy gespeichert)
+- KI nur für freigegebene Apps (Haken „KI“ in der App-Liste, Standard nur Claude)
+- Feste Regeln für Erinnerungen wie Wasser trinken, ganz ohne KI
+- Ruhezeiten mit Von/Bis
+- Mehrere Benachrichtigungen kurz hintereinander werden zu einer Ansage zusammengefasst
 - Wählbare Sprach-Engine, Stimme und Sprechtempo
 - Update-Knopf für neue Versionen aus den GitHub-Releases
 - Musik wird während der Ansage kurz leiser gestellt

@@ -19,6 +19,9 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `Ansage.kt` – einfache Ansage ohne KI, Rückfrage-Erkennung über „?“ (reine Logik, hat Unit-Tests). Ist auch der Fallback.
 - `KiDeutung.kt` – deutet Benachrichtigungen über die kostenlose Gemini API (Modell gemini-3.1-flash-lite,
   Ersatz gemini-3.5-flash) und liefert Art (RUECKFRAGE, HINWEIS, ERINNERUNG, NACHRICHT) plus Ansage als JSON
+- `Regeln.kt` – feste Regeln für typische Erinnerungen (Wasser, Essen, Medikamente), greifen vor der KI
+- `Sammelansage.kt` – fasst mehrere Benachrichtigungen zu einer Ansage zusammen (reine Logik, hat Unit-Tests)
+- `Ruhezeit.kt` – prüft, ob gerade Ruhezeit ist, auch über Mitternacht (reine Logik, hat Unit-Tests)
 - `Speaker.kt` – Sprachausgabe auf Deutsch, senkt währenddessen andere Audio-Wiedergabe ab
 - `Prefs.kt` – Einstellungen
 - `Updater.kt` – prüft GitHub-Releases auf eine neuere Version und übergibt die APK an den Android-Installer
@@ -55,6 +58,12 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
   „Hinweis von Claude“ (nur Info). Erinnerungen anderer Apps (z. B. Yazio, Wasser) als freundliche Erinnerung.
   Ohne Internet, ohne Schlüssel oder bei Fehlern immer die einfache Ansage aus `Ansage.kt`.
 - Der Gemini-Schlüssel liegt nur in den SharedPreferences auf dem Handy, nie im Code oder Repo.
+- KI nur für Apps mit KI-Haken (Standard: nur Claude). Andere Apps gehen nie an Google, solange der Haken fehlt.
+- Reihenfolge der Deutung: feste Regeln, dann KI (falls für die App erlaubt, mit 24-Stunden-Zwischenspeicher),
+  sonst die einfache Ansage. Regeln gelten nie für Chat-Nachrichten und nie für Claude.
+- Ruhezeiten (Von/Bis, Standard aus, 22:00 bis 07:00): in dieser Zeit wird nie vorgelesen.
+- Sammelansage (Standard an): Benachrichtigungen innerhalb von 3 Sekunden ergeben eine gemeinsame Ansage,
+  Rückfragen werden zuerst genannt. Eine einzelne Benachrichtigung wird normal angesagt.
 - Gemini Nano auf dem Gerät scheidet aus: Pixel 8 Pro nicht unterstützt, Hintergrundnutzung blockiert.
 - Stimme: wählbare Sprach-Engine (z. B. SherpaTTS mit Piper-Stimme „thorsten“, kostenlos und offline) und Stimme.
 

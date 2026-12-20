@@ -18,7 +18,7 @@ object Ansage {
         val cleanTitle = clean(title)
         val cleanText = clean(text)
 
-        val isQuestion = cleanText.contains('?') || cleanTitle.endsWith('?')
+        val isQuestion = isQuestion(cleanTitle, cleanText)
         val hint = if (isQuestion) "$appName hat eine Rückfrage" else "Neue Nachricht von $appName"
 
         val sb = StringBuilder(hint)
@@ -44,9 +44,27 @@ object Ansage {
             kiAnsage
         }
 
+    /** Bei Claude ohne Inhalt gibt es nur „Rückfrage“ oder „Hinweis“, auch in der Sammelansage. */
+    fun artFuer(packageName: String, art: KiDeutung.Art, readContent: Boolean): KiDeutung.Art =
+        if (packageName == Prefs.CLAUDE_PACKAGE && !readContent && art != KiDeutung.Art.RUECKFRAGE) {
+            KiDeutung.Art.HINWEIS
+        } else {
+            art
+        }
+
     /** Ohne „Inhalt mit vorlesen“ wird bei Claude nur die Art angesagt, ohne Chattitel. */
     fun hideTitleFor(packageName: String, readContent: Boolean): Boolean =
         packageName == Prefs.CLAUDE_PACKAGE && !readContent
+
+    /** Art einer Benachrichtigung ohne KI, für die Sammelansage */
+    fun artOhneKi(title: String?, text: String?, isMessage: Boolean): KiDeutung.Art = when {
+        isQuestion(clean(title), clean(text)) -> KiDeutung.Art.RUECKFRAGE
+        isMessage -> KiDeutung.Art.NACHRICHT
+        else -> KiDeutung.Art.HINWEIS
+    }
+
+    private fun isQuestion(cleanTitle: String, cleanText: String): Boolean =
+        cleanText.contains('?') || cleanTitle.endsWith('?')
 
     /** Entfernt Markdown-Zeichen und Links, damit die Sprachausgabe keinen Zeichensalat vorliest. */
     private fun clean(s: String?): String {

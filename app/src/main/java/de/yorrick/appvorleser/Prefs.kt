@@ -52,6 +52,35 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_GEMINI, "") ?: ""
         set(value) = sp.edit().putString(KEY_GEMINI, value).apply()
 
+    /** Apps, deren Benachrichtigungen an die KI gehen dürfen. Standard: nur Claude. */
+    var aiPackages: Set<String>
+        get() = sp.getStringSet(KEY_AI_PACKAGES, null)?.toSet() ?: DEFAULT_AI_PACKAGES
+        set(value) = sp.edit().putStringSet(KEY_AI_PACKAGES, value.toSet()).apply()
+
+    fun setAiAllowed(pkg: String, on: Boolean) {
+        aiPackages = if (on) aiPackages + pkg else aiPackages - pkg
+    }
+
+    /** Mehrere Benachrichtigungen kurz hintereinander zu einer Ansage zusammenfassen */
+    var batchEnabled: Boolean
+        get() = sp.getBoolean(KEY_BATCH, true)
+        set(value) = sp.edit().putBoolean(KEY_BATCH, value).apply()
+
+    /** Ruhezeiten: in diesem Zeitraum wird nie vorgelesen */
+    var quietEnabled: Boolean
+        get() = sp.getBoolean(KEY_QUIET, false)
+        set(value) = sp.edit().putBoolean(KEY_QUIET, value).apply()
+
+    /** Beginn der Ruhezeit in Minuten seit Mitternacht */
+    var quietStart: Int
+        get() = sp.getInt(KEY_QUIET_START, 22 * 60)
+        set(value) = sp.edit().putInt(KEY_QUIET_START, value).apply()
+
+    /** Ende der Ruhezeit in Minuten seit Mitternacht */
+    var quietEnd: Int
+        get() = sp.getInt(KEY_QUIET_END, 7 * 60)
+        set(value) = sp.edit().putInt(KEY_QUIET_END, value).apply()
+
     fun setPackageEnabled(pkg: String, on: Boolean) {
         packages = if (on) packages + pkg else packages - pkg
     }
@@ -59,6 +88,7 @@ class Prefs(context: Context) {
     companion object {
         const val CLAUDE_PACKAGE = "com.anthropic.claude"
         private val DEFAULT_PACKAGES = setOf(CLAUDE_PACKAGE)
+        private val DEFAULT_AI_PACKAGES = setOf(CLAUDE_PACKAGE)
 
         private const val KEY_ENABLED = "enabled"
         private const val KEY_ONLY_SOUND = "only_when_sound_on"
@@ -69,5 +99,10 @@ class Prefs(context: Context) {
         private const val KEY_ENGINE = "tts_engine"
         private const val KEY_AI = "ai_enabled"
         private const val KEY_GEMINI = "gemini_key"
+        private const val KEY_AI_PACKAGES = "ai_packages"
+        private const val KEY_BATCH = "batch_enabled"
+        private const val KEY_QUIET = "quiet_enabled"
+        private const val KEY_QUIET_START = "quiet_start"
+        private const val KEY_QUIET_END = "quiet_end"
     }
 }

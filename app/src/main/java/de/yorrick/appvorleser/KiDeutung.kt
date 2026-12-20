@@ -109,8 +109,9 @@ object KiDeutung {
         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 5_000
-            readTimeout = 10_000
+            // Kurz halten: alle Ansagen warten auf die Deutung, danach greift die einfache Ansage
+            connectTimeout = 3_000
+            readTimeout = 6_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("x-goog-api-key", apiKey)

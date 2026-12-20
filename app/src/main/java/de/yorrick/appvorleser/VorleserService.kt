@@ -30,11 +30,10 @@ class VorleserService : NotificationListenerService() {
     private val recentKeys = LinkedHashMap<String, Long>()
     /** Ob für die laufende Sammelphase schon eine Ansage geplant ist. Nur Haupt-Thread. */
     private var batchScheduled = false
-    /** Ob der Dienst gerade mit dem System verbunden ist. Nur Haupt-Thread. */
-    private var connected = false
-
     /** Gesammelte Ansagen der laufenden Sammelphase. Nur Worker-Thread. */
     private val batch = mutableListOf<Sammelansage.Eintrag>()
+    /** Zu [batch] passend: App-Name und Details für den Verlauf. Nur Worker-Thread. */
+    private val batchInfo = mutableListOf<Pair<String, String>>()
 
     /**
      * KI-Ergebnisse für gleiche Benachrichtigungen, damit wiederkehrende Meldungen kein Kontingent kosten.
@@ -53,19 +52,22 @@ class VorleserService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        connected = true
+        verbunden = true
+        protokoll("Vorleser", "Dienst verbunden", "")
         speaker()
     }
 
     override fun onListenerDisconnected() {
-        connected = false
+        verbunden = false
+        protokoll("Vorleser", "Dienst getrennt", "")
         speaker?.shutdown()
         speaker = null
         super.onListenerDisconnected()
     }
 
     override fun onDestroy() {
-        connected = false
+        if (verbunden) protokoll("Vorleser", "Dienst getrennt", "")
+        verbunden = false
         mainHandler.removeCallbacksAndMessages(null)
         worker?.shutdownNow()
         worker = null
@@ -79,27 +81,32 @@ class VorleserService : NotificationListenerService() {
         val current = speaker
         if (current != null && current.enginePackage == prefs.engine) return current
         current?.shutdown()
-        return Speaker(this).also { speaker = it }
+        return Speaker(this, onSpeakError = { protokoll("Vorleser", "Sprachausgabe-Fehler", it) }).also { speaker = it }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (!prefs.enabled) return
         if (sbn.packageName == packageName) return
         if (sbn.packageName !in prefs.packages) return
 
         val n = sbn.notification ?: return
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
-        if (sbn.isOngoing) return
+        val appName = appLabel(sbn.packageName)
+        val info = details(sbn, n)
+        if (!prefs.enabled) return protokoll(appName, "Vorleser aus", info)
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return protokoll(appName, "Gruppen-Zusammenfassung", info)
+        if (sbn.isOngoing) return protokoll(appName, "Laufende Benachrichtigung", info)
         val category = n.category
-        if (category != null && category in SKIPPED_CATEGORIES) return
+        if (category != null && category in SKIPPED_CATEGORIES) {
+            return protokoll(appName, "Übersprungen (Kategorie $category)", info)
+        }
 
-        if (!mayTalkNow()) return
+        val blockiert = blockierGrund()
+        if (blockiert != null) return protokoll(appName, "Nicht gesprochen ($blockiert)", info)
 
         val extras = n.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()
-        if (title.isNullOrBlank() && text.isNullOrBlank()) return
+        if (title.isNullOrBlank() && text.isNullOrBlank()) return protokoll(appName, "Ohne Text", info)
 
         val now = System.currentTimeMillis()
         prune(recentContent, now, CONTENT_WINDOW_MS)
@@ -107,17 +114,17 @@ class VorleserService : NotificationListenerService() {
 
         // Stilles Update einer Nachricht, die schon angesagt wurde
         val alertOnce = n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0
-        if (alertOnce && recentKeys.containsKey(sbn.key)) return
+        if (alertOnce && recentKeys.containsKey(sbn.key)) return protokoll(appName, "Stilles Update", info)
 
         val signature = "${sbn.packageName}|$title|$text"
-        if (recentContent.containsKey(signature)) return
+        if (recentContent.containsKey(signature)) return protokoll(appName, "Doppelt", info)
 
         recentContent[signature] = now
         recentKeys[sbn.key] = now
 
-        val executor = worker ?: return
+        val executor = worker ?: return protokoll(appName, "Dienst wird beendet", info)
         val auftrag = Auftrag(
-            appName = appLabel(sbn.packageName),
+            appName = appName,
             packageName = sbn.packageName,
             title = title,
             text = text,
@@ -135,7 +142,12 @@ class VorleserService : NotificationListenerService() {
             } catch (e: Exception) {
                 einfacheAnsage(auftrag)
             }
-            if (batchEnabled) batch.add(eintrag) else speakOnMain(eintrag.ansage)
+            if (batchEnabled) {
+                batch.add(eintrag)
+                batchInfo.add(appName to info)
+            } else {
+                speakOnMain(eintrag.ansage, listOf(appName to info), sammelansage = false)
+            }
         }
         if (batchEnabled && !batchScheduled) {
             batchScheduled = true
@@ -197,28 +209,62 @@ class VorleserService : NotificationListenerService() {
     private fun flushBatch() {
         if (batch.isEmpty()) return
         val sentence = Sammelansage.build(batch.toList(), mitInhalt = prefs.readContent)
+        val infos = batchInfo.toList()
         batch.clear()
-        speakOnMain(sentence)
+        batchInfo.clear()
+        speakOnMain(sentence, infos, sammelansage = true)
     }
 
     /**
      * Gesprochen wird erst einige Sekunden nach dem Eingang (Sammelphase, KI).
      * Deshalb wird direkt vor dem Sprechen noch einmal geprüft, ob es noch passt.
      */
-    private fun speakOnMain(sentence: String) {
+    private fun speakOnMain(sentence: String, infos: List<Pair<String, String>>, sammelansage: Boolean) {
         mainHandler.post {
-            if (!connected || worker == null) return@post
-            if (!prefs.enabled || !mayTalkNow()) return@post
+            val grund = when {
+                !verbunden || worker == null -> "Dienst nicht verbunden"
+                !prefs.enabled -> "Vorleser aus"
+                else -> blockierGrund()
+            }
+            if (grund != null) {
+                infos.forEach { (app, info) -> protokoll(app, "Nicht gesprochen ($grund)", info) }
+                return@post
+            }
             speaker().speak(sentence)
+            val ergebnis = if (sammelansage) "Vorgelesen (Sammelansage)" else "Vorgelesen"
+            infos.forEach { (app, info) -> protokoll(app, ergebnis, "„$sentence“ · $info") }
         }
     }
 
-    /** Ruhezeit, Ton und Anruf: darf gerade überhaupt gesprochen werden? */
-    private fun mayTalkNow(): Boolean {
-        if (isQuietTime()) return false
-        if (prefs.onlyWhenSoundOn && !isSoundOn()) return false
-        if (isInCall()) return false
-        return true
+    /** Ruhezeit, Ton und Anruf: Grund, warum gerade nicht gesprochen werden darf, sonst null. */
+    private fun blockierGrund(): String? {
+        if (isQuietTime()) return "Ruhezeit"
+        if (prefs.onlyWhenSoundOn) {
+            val am = getSystemService(AudioManager::class.java)
+            if (am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return "Ton aus (Lautlos/Vibration)"
+            if (isDoNotDisturb()) return "Bitte nicht stören"
+        }
+        if (isInCall()) return "Telefonat"
+        return null
+    }
+
+    private fun protokoll(app: String, ergebnis: String, details: String) {
+        Verlauf.hinzufuegen(this, Verlauf.Eintrag(System.currentTimeMillis(), app, ergebnis, details))
+    }
+
+    /** Merkmale der Benachrichtigung für den Verlauf, ohne Titel und Text. */
+    private fun details(sbn: StatusBarNotification, n: Notification): String {
+        fun jaNein(b: Boolean) = if (b) "ja" else "nein"
+        val filter = try {
+            val ranking = NotificationListenerService.Ranking()
+            if (currentRanking.getRanking(sbn.key, ranking)) jaNein(ranking.matchesInterruptionFilter()) else "unbekannt"
+        } catch (e: Exception) {
+            "unbekannt"
+        }
+        return "Kategorie ${n.category ?: "keine"} · laufend ${jaNein(sbn.isOngoing)} · " +
+            "einmalig ${jaNein(n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)} · " +
+            "Gruppen-Zusammenfassung ${jaNein(n.flags and Notification.FLAG_GROUP_SUMMARY != 0)} · " +
+            "passiert Nicht-stören-Filter: $filter"
     }
 
     private fun isQuietTime(): Boolean {
@@ -227,13 +273,9 @@ class VorleserService : NotificationListenerService() {
         return Ruhezeit.aktiv(now.hour * 60 + now.minute, prefs.quietStart, prefs.quietEnd)
     }
 
-    private fun isSoundOn(): Boolean {
-        val am = getSystemService(AudioManager::class.java)
-        if (am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return false
-        return when (currentInterruptionFilter) {
-            INTERRUPTION_FILTER_PRIORITY, INTERRUPTION_FILTER_NONE, INTERRUPTION_FILTER_ALARMS -> false
-            else -> true
-        }
+    private fun isDoNotDisturb(): Boolean = when (currentInterruptionFilter) {
+        INTERRUPTION_FILTER_PRIORITY, INTERRUPTION_FILTER_NONE, INTERRUPTION_FILTER_ALARMS -> true
+        else -> false
     }
 
     private fun isInCall(): Boolean {
@@ -256,6 +298,10 @@ class VorleserService : NotificationListenerService() {
     }
 
     companion object {
+        /** Ob der Dienst gerade mit dem System verbunden ist. */
+        @Volatile
+        var verbunden = false
+
         private const val CONTENT_WINDOW_MS = 60_000L
         private const val KEY_WINDOW_MS = 5 * 60_000L
 

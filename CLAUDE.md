@@ -34,6 +34,8 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `StartScreen.kt` – Startseite mit Statuskarte, Test-Ansage, Zugriffs- und Update-Karte sowie den Einstellungsgruppen
 - `AppsScreen.kt` – Seite „Apps“ mit Suche, Haken pro App und KI-Haken
 - `KiScreen.kt` – Seite „KI-Deutung“ mit Schalter, Schlüssel, Beispielen und Apps mit KI
+- `Verlauf.kt` – Verlauf der letzten 30 Benachrichtigungen angehakter Apps mit Ergebnis (eigene SharedPreferences, ohne Titel und Text; Ringpuffer hat Unit-Tests)
+- `VerlaufScreen.kt` – Seite „Letzte Benachrichtigungen“ mit dem Verlauf, neueste zuerst
 
 ## GitHub, Versionen und Updates
 - Repo: https://github.com/Phynixxx/app-vorleser (öffentlich, Quelle der Wahrheit)

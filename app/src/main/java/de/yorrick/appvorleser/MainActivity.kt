@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
 import android.speech.tts.Voice
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -128,6 +129,14 @@ class MainActivity : ComponentActivity() {
             UpdateController.permissionDenied()
         }
         listenerGranted = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+        // Nach einem Update bindet das System den Dienst manchmal nicht neu: erlaubt, aber nicht verbunden
+        if (listenerGranted && !VorleserService.verbunden) {
+            try {
+                NotificationListenerService.requestRebind(ComponentName(this, VorleserService::class.java))
+            } catch (e: Exception) {
+                // Dann bleibt es bei der Anzeige „Dienst nicht verbunden“
+            }
+        }
         // Neu installierte Stimmen und Engines übernehmen, wenn man aus den Android-Einstellungen zurückkommt.
         // Die Abfrage ist langsam, deshalb im Hintergrund.
         val speaker = testSpeaker
@@ -375,7 +384,7 @@ private fun loadApps(context: Context, selected: Set<String>): List<AppEntry> {
         .sortedWith(compareByDescending<AppEntry> { it.pkg in selected }.thenBy { it.label.lowercase() })
 }
 
-private enum class Ansicht { START, APPS, KI }
+private enum class Ansicht { START, APPS, KI, VERLAUF }
 
 @Composable
 private fun MainScreen(
@@ -435,6 +444,8 @@ private fun MainScreen(
             scrollState = startScroll,
             onOpenApps = { ansichtName = Ansicht.APPS.name },
             onOpenKi = { ansichtName = Ansicht.KI.name },
+            onOpenVerlauf = { ansichtName = Ansicht.VERLAUF.name },
+            resumeCount = resumeCount,
         )
         Ansicht.APPS -> AppsScreen(
             settings = settings,
@@ -448,6 +459,10 @@ private fun MainScreen(
             onGetKey = actions.getKey,
             onKeyRemoved = actions.clearAiStatus,
             onOpenApps = { appsVonKi = true; ansichtName = Ansicht.APPS.name },
+            onBack = { ansichtName = Ansicht.START.name },
+        )
+        Ansicht.VERLAUF -> VerlaufScreen(
+            resumeCount = resumeCount,
             onBack = { ansichtName = Ansicht.START.name },
         )
     }

@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,12 +53,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,7 +80,16 @@ fun StartScreen(
     scrollState: ScrollState,
     onOpenApps: () -> Unit,
     onOpenKi: () -> Unit,
+    onOpenVerlauf: () -> Unit,
+    resumeCount: Int,
 ) {
+    val context = LocalContext.current
+    // Beim Zurückkehren in die App neu lesen (resumeCount)
+    val verbunden = remember(resumeCount) { VorleserService.verbunden }
+    var letzterEintrag by remember { mutableStateOf<Verlauf.Eintrag?>(null) }
+    LaunchedEffect(resumeCount) {
+        letzterEintrag = withContext(Dispatchers.IO) { Verlauf.laden(context).firstOrNull() }
+    }
     var openDialog by rememberSaveable { mutableStateOf<String?>(null) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -325,9 +338,13 @@ fun StartScreen(
                     ClickRow(
                         shape = shape,
                         title = "Zugriff auf Benachrichtigungen",
-                        subtitle = if (granted) "Aktiv" else "Fehlt, antippen zum Erlauben",
+                        subtitle = when {
+                            !granted -> "Fehlt, antippen zum Erlauben"
+                            verbunden -> "Aktiv"
+                            else -> "Erlaubt, aber Dienst nicht verbunden · antippen"
+                        },
                         onClick = actions.grant,
-                        trailing = if (granted) {
+                        trailing = if (granted && verbunden) {
                             {
                                 Icon(
                                     Icons.Filled.Check,
@@ -338,6 +355,15 @@ fun StartScreen(
                         } else {
                             { Chevron() }
                         },
+                    )
+                }
+                row { shape ->
+                    ClickRow(
+                        shape = shape,
+                        title = "Letzte Benachrichtigungen",
+                        subtitle = letzterEintrag?.let { "${verlaufZeit(it.zeit)} · ${it.app} · ${it.ergebnis}" }
+                            ?: "Noch keine",
+                        onClick = onOpenVerlauf,
                     )
                 }
                 row { shape ->

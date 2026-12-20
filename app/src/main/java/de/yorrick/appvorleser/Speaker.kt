@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class Speaker(
     context: Context,
+    /** Wird bei Fehlern der Sprachausgabe mit einer kurzen Beschreibung aufgerufen (auch von fremden Threads). */
+    private val onSpeakError: ((String) -> Unit)? = null,
     private val onReady: ((Speaker) -> Unit)? = null,
 ) : TextToSpeech.OnInitListener {
 
@@ -57,7 +59,10 @@ class Speaker(
     private var appliedRate: Float? = null
 
     override fun onInit(status: Int) {
-        if (status != TextToSpeech.SUCCESS) return
+        if (status != TextToSpeech.SUCCESS) {
+            onSpeakError?.invoke("Sprach-Engine nicht gestartet (Status $status)")
+            return
+        }
 
         tts.setAudioAttributes(attrs)
         refreshVoices()
@@ -67,9 +72,15 @@ class Speaker(
             override fun onDone(utteranceId: String?) = finished()
 
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) = finished()
+            override fun onError(utteranceId: String?) {
+                onSpeakError?.invoke("Unbekannter Fehler")
+                finished()
+            }
 
-            override fun onError(utteranceId: String?, errorCode: Int) = finished()
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                onSpeakError?.invoke("Fehlercode $errorCode")
+                finished()
+            }
 
             override fun onStop(utteranceId: String?, interrupted: Boolean) = finished()
         })
@@ -168,7 +179,10 @@ class Speaker(
             audioManager.requestAudioFocus(focusRequest)
         }
         val result = tts.speak(text, queueMode, null, UUID.randomUUID().toString())
-        if (result != TextToSpeech.SUCCESS) finished()
+        if (result != TextToSpeech.SUCCESS) {
+            onSpeakError?.invoke("speak() abgelehnt (Ergebnis $result)")
+            finished()
+        }
     }
 
     private fun finished() {

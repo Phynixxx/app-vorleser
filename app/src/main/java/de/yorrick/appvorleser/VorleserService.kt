@@ -116,14 +116,29 @@ class VorleserService : NotificationListenerService() {
                 }
             },
             onAbgebrochen = { protokoll("Vorleser", "Ansage durch Umdrehen abgebrochen", "") },
+            onNichtGesprochen = { texte -> mainHandler.post { wiederholeNichtGesprochene(texte) } },
+            darfSprechen = { prefs.enabled && blockierGrund() == null },
+            onVerworfen = { protokoll("Vorleser", it, "") },
         )
         speaker = neu
-        wartende.forEach { neu.speak(it) }
+        wartende.forEach { (text, zeit) -> neu.speak(text, zeit) }
         if (grund != null) {
             val uebernommen = if (wartende.isEmpty()) "" else " · ${wartende.size} wartende Ansagen übernommen"
             protokoll("Vorleser", "Sprachausgabe neu gestartet", grund + uebernommen)
         }
         return neu
+    }
+
+    /** Sätze hinter dem Gong, deren Sprachausgabe scheiterte: einmal mit neuem Speaker und ohne Gong, kein weiterer Versuch. */
+    private fun wiederholeNichtGesprochene(texte: List<String>) {
+        texte.forEach { text ->
+            val ausgabe = speaker().speak(text, mitGong = false)
+            protokoll(
+                "Vorleser",
+                if (ausgabe == Speaker.Ausgabe.FEHLER) "Wiederholung fehlgeschlagen" else "Nach Sprachausgabe-Fehler wiederholt",
+                "„$text“",
+            )
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {

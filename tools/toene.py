@@ -24,7 +24,7 @@ def glocke(t, grund, teiltoene, start=0.0):
     """Summe gedämpfter Sinus-Teiltöne: (Faktor, Pegel, Abklingzeit in s) je Teilton."""
     sig = np.zeros_like(t)
     s = np.clip(t - start, 0, None)
-    an = t >= start
+    an = np.clip((t - start) / 0.003, 0, 1)  # 3 ms Einblendung, auch für später einsetzende Töne
     for faktor, pegel, tau in teiltoene:
         sig += pegel * np.sin(2 * np.pi * grund * faktor * s) * np.exp(-s / tau)
     return sig * an

@@ -17,7 +17,7 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Dünne Hülle um die Android-Sprachausgabe.
@@ -34,6 +34,12 @@ class Speaker(
     private val onReady: ((Speaker) -> Unit)? = null,
     /** Wird aufgerufen, wenn eine laufende Ansage durch Umdrehen des Handys abgebrochen wurde (auf dem Haupt-Thread). */
     private val onAbgebrochen: (() -> Unit)? = null,
+    /** Sätze hinter dem Gong, bei denen tts.speak danach scheiterte. Der Aufrufer sollte sie mit einem neuen Speaker wiederholen. */
+    private val onNichtGesprochen: ((List<String>) -> Unit)? = null,
+    /** Direkt vor jedem Nachholen (wartende Sätze, Sätze hinter dem Gong) geprüft. false = verwerfen. Null = immer erlaubt. */
+    private val darfSprechen: (() -> Boolean)? = null,
+    /** Kurze Beschreibung, wenn Sätze verworfen wurden (zu alt oder beim Nachholen gesperrt). */
+    private val onVerworfen: ((String) -> Unit)? = null,
 ) : TextToSpeech.OnInitListener {
 
     private val appContext = context.applicationContext
@@ -76,8 +82,11 @@ class Speaker(
     private var ready = false
     private class Wartend(val text: String, val zeit: Long, val mitGong: Boolean)
 
+    private class Gewartet(val id: String, val text: String, val modus: Int)
+
     private val pending = ArrayDeque<Wartend>()
-    private val outstanding = AtomicInteger(0)
+    /** IDs der Sätze, die gesprochen werden oder auf den Gong warten. Nicht leer = Fokus und Sensor sind offen. */
+    private val aktiv: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -87,28 +96,67 @@ class Speaker(
     private var gong: MediaPlayer? = null
     private var probe: MediaPlayer? = null
     private var gongLaeuft = false
-    private val nachGong = ArrayList<Pair<String, Int>>()
+    private val nachGong = ArrayList<Gewartet>()
+
+    /** Kommt vom MediaPlayer nach [GONG_MAX_MS] weder Ende noch Fehler, wird der Gong trotzdem beendet. */
+    private val gongWaechter = Runnable {
+        val p = synchronized(lock) { gong }
+        if (p != null) gongFertig(p)
+    }
 
     // Umdrehen. Nur auf dem Haupt-Thread benutzt (Sensor-Callbacks und mainHandler).
     private val sensorManager: SensorManager? = appContext.getSystemService(SensorManager::class.java)
     private var sensorAktiv = false
+    private var hatNaehe = false
     private var lageFlach: Boolean? = null
-    private var scharf = false
+    private var nah: Boolean? = null
+    private var nichtFlachOk = false
+    private var ferngemeldet = false
+    private var abbruchGeplant = false
+    private var wacheLeer = 0
     private val umdrehenAbbruch = Runnable { abbrechen() }
+    private val nichtFlachStabil = Runnable {
+        nichtFlachOk = true
+        pruefeUmdrehen()
+    }
+    private val wache = object : Runnable {
+        override fun run() {
+            if (aktiv.isEmpty()) return
+            val spricht = try {
+                tts.isSpeaking
+            } catch (e: Exception) {
+                false
+            }
+            val laeuft = spricht || synchronized(lock) { gongLaeuft }
+            if (laeuft) {
+                wacheLeer = 0
+            } else if (++wacheLeer >= 2) {
+                zuruecksetzen()
+                return
+            }
+            mainHandler.postDelayed(this, WACHE_MS)
+        }
+    }
     private val sensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             try {
-                val flach = event.values[2] < FLACH_Z && kotlin.math.abs(event.values[0]) < FLACH_XY &&
-                    kotlin.math.abs(event.values[1]) < FLACH_XY
-                if (flach == lageFlach) return
-                lageFlach = flach
-                if (flach) {
-                    // Nur ein Wechsel in die Lage zählt, nicht eine Lage, in der das Handy schon beim Start lag
-                    if (scharf) mainHandler.postDelayed(umdrehenAbbruch, FLACH_STABIL_MS)
+                if (event.sensor.type == Sensor.TYPE_PROXIMITY) {
+                    val fern = event.values[0] >= minOf(event.sensor.maximumRange, NAEHE_FERN_CM)
+                    nah = !fern
+                    if (fern) ferngemeldet = true
                 } else {
-                    scharf = true
-                    mainHandler.removeCallbacks(umdrehenAbbruch)
+                    val flach = event.values[2] < FLACH_Z && kotlin.math.abs(event.values[0]) < FLACH_XY &&
+                        kotlin.math.abs(event.values[1]) < FLACH_XY
+                    if (flach == lageFlach) return
+                    lageFlach = flach
+                    if (flach) {
+                        mainHandler.removeCallbacks(nichtFlachStabil)
+                    } else if (!nichtFlachOk) {
+                        mainHandler.removeCallbacks(nichtFlachStabil)
+                        mainHandler.postDelayed(nichtFlachStabil, NICHT_FLACH_STABIL_MS)
+                    }
                 }
+                pruefeUmdrehen()
             } catch (e: Exception) {
                 // Ein Sensorfehler darf nie die Ansage stören
             }
@@ -143,32 +191,39 @@ class Speaker(
         }
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) = finished()
+            override fun onDone(utteranceId: String?) = finished(utteranceId)
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
                 onSpeakError?.invoke("Unbekannter Fehler")
-                finished()
+                finished(utteranceId)
             }
 
             override fun onError(utteranceId: String?, errorCode: Int) {
                 onSpeakError?.invoke("Fehlercode $errorCode")
-                finished()
+                finished(utteranceId)
             }
 
-            override fun onStop(utteranceId: String?, interrupted: Boolean) = finished()
+            override fun onStop(utteranceId: String?, interrupted: Boolean) = finished(utteranceId)
         })
 
         ready = true
         synchronized(pending) {
             val jetzt = SystemClock.elapsedRealtime()
             var gesprochen = 0
+            var zuAlt = 0
             while (pending.isNotEmpty()) {
                 val w = pending.removeFirst()
-                if (jetzt - w.zeit > MAX_PENDING_ALTER_MS) continue
-                if (speakNow(w.text, TextToSpeech.QUEUE_ADD, w.mitGong)) gesprochen++
+                if (jetzt - w.zeit > MAX_PENDING_ALTER_MS) {
+                    zuAlt++
+                } else if (darfSprechen?.invoke() == false) {
+                    onVerworfen?.invoke("Nicht gesprochen (beim Nachholen gesperrt)")
+                } else if (speakNow(w.text, TextToSpeech.QUEUE_ADD, w.mitGong)) {
+                    gesprochen++
+                }
             }
             wartendeGesprochen = gesprochen
+            if (zuAlt > 0) onVerworfen?.invoke("$zuAlt veraltete wartende Ansagen verworfen")
         }
         onReady?.invoke(this)
     }
@@ -236,23 +291,30 @@ class Speaker(
     /** Was mit einem Satz bei [speak] passiert ist */
     enum class Ausgabe { GESPROCHEN, WARTET, FEHLER }
 
-    /** Für Benachrichtigungen: wird hinten angestellt, nichts wird abgebrochen. */
-    fun speak(text: String): Ausgabe {
+    /**
+     * Für Benachrichtigungen: wird hinten angestellt, nichts wird abgebrochen.
+     * [zeit] ist der ursprüngliche Zeitpunkt (SystemClock.elapsedRealtime) bei übernommenen wartenden Sätzen.
+     * Ohne [mitGong] gibt es nie einen Gong, und ein Fehler kommt sofort als [Ausgabe.FEHLER] zurück.
+     */
+    fun speak(text: String, zeit: Long = SystemClock.elapsedRealtime(), mitGong: Boolean = true): Ausgabe {
         if (text.isBlank()) return Ausgabe.FEHLER
         if (!ready) {
             synchronized(pending) {
-                pending.addLast(Wartend(text, SystemClock.elapsedRealtime(), true))
+                pending.addLast(Wartend(text, zeit, mitGong))
                 while (pending.size > MAX_PENDING) pending.removeFirst()
             }
             return Ausgabe.WARTET
         }
-        return if (speakNow(text, TextToSpeech.QUEUE_ADD, true)) Ausgabe.GESPROCHEN else Ausgabe.FEHLER
+        return if (speakNow(text, TextToSpeech.QUEUE_ADD, mitGong)) Ausgabe.GESPROCHEN else Ausgabe.FEHLER
     }
 
-    /** Nimmt die noch wartenden, frischen Sätze heraus (für einen neuen Speaker), vor [shutdown] aufrufen. */
-    fun uebernehmeWartende(): List<String> = synchronized(pending) {
+    /** Nimmt die noch wartenden, frischen Sätze mit ihrem ursprünglichen Zeitpunkt heraus, vor [shutdown] aufrufen. */
+    fun uebernehmeWartende(): List<Pair<String, Long>> = synchronized(pending) {
         val jetzt = SystemClock.elapsedRealtime()
-        pending.filter { jetzt - it.zeit <= MAX_PENDING_ALTER_MS }.map { it.text }.also { pending.clear() }
+        val (frisch, alt) = pending.partition { jetzt - it.zeit <= MAX_PENDING_ALTER_MS }
+        pending.clear()
+        if (alt.isNotEmpty()) onVerworfen?.invoke("${alt.size} veraltete wartende Ansagen verworfen")
+        frisch.map { it.text to it.zeit }
     }
 
     /**
@@ -268,9 +330,10 @@ class Speaker(
             }
             return
         }
-        val verworfen = stopGong()
-        if (verworfen > 0) outstanding.updateAndGet { maxOf(0, it - verworfen) }
+        stopGong()
         tts.stop()
+        // Späte onStop-Rückmeldungen der alten Sätze finden ihre ID nicht mehr und sind harmlos
+        aktiv.clear()
         speakNow(text, TextToSpeech.QUEUE_FLUSH, mitGong)
     }
 
@@ -287,26 +350,28 @@ class Speaker(
 
     private fun speakNow(text: String, queueMode: Int, mitGong: Boolean): Boolean {
         applyVoiceAndRate()
-        if (outstanding.getAndIncrement() == 0) {
+        val id = UUID.randomUUID().toString()
+        val erste = synchronized(lock) { aktiv.isEmpty().also { aktiv.add(id) } }
+        if (erste) {
             audioManager.requestAudioFocus(focusRequest)
-            if (prefs.umdrehenStoppt) mainHandler.post { sensorAnmelden() }
+            mainHandler.post { serieStart() }
             if (mitGong && prefs.gongAn) startGong()
         }
         synchronized(lock) {
             if (gongLaeuft) {
-                nachGong.add(text to queueMode)
+                nachGong.add(Gewartet(id, text, queueMode))
                 return true
             }
         }
-        return sprich(text, queueMode)
+        return sprich(id, text, queueMode)
     }
 
-    private fun sprich(text: String, queueMode: Int): Boolean {
-        val result = tts.speak(text, queueMode, null, UUID.randomUUID().toString())
+    private fun sprich(id: String, text: String, queueMode: Int): Boolean {
+        val result = tts.speak(text, queueMode, null, id)
         if (result != TextToSpeech.SUCCESS) {
             failed = true
             onSpeakError?.invoke("speak() abgelehnt (Ergebnis $result)")
-            finished()
+            finished(id)
             return false
         }
         return true
@@ -324,6 +389,18 @@ class Speaker(
         const val FLACH_XY = 2.5f
         const val FLACH_STABIL_MS = 400L
 
+        /** Vorher muss das Handy so lange nicht flach gelegen haben, damit Umdrehen scharf ist. */
+        const val NICHT_FLACH_STABIL_MS = 300L
+
+        /** Näherungssensor: ab diesem Abstand (oder dem Höchstwert des Sensors) gilt „fern“. */
+        const val NAEHE_FERN_CM = 5f
+
+        /** Längste Dauer eines Gongs, danach wird gesprochen, auch wenn der MediaPlayer sich nicht meldet. */
+        const val GONG_MAX_MS = 3000L
+
+        /** So oft prüft die Wache, ob noch etwas läuft, wenn Fokus und Sensor offen sind. */
+        const val WACHE_MS = 5000L
+
         val GONG_TOENE = listOf(
             "weich" to "Weicher Gong",
             "zwei" to "Zwei Töne",
@@ -339,12 +416,16 @@ class Speaker(
         }
     }
 
-    private fun finished() {
-        if (outstanding.decrementAndGet() <= 0) {
-            outstanding.set(0)
-            audioManager.abandonAudioFocusRequest(focusRequest)
-            mainHandler.post { sensorAbmelden() }
-        }
+    /** Ein Satz ist fertig, abgebrochen oder gescheitert. Der letzte einer Reihe gibt Fokus und Sensor frei. */
+    private fun finished(id: String?) {
+        if (id == null) return
+        val letzter = synchronized(lock) { aktiv.remove(id) && aktiv.isEmpty() }
+        if (letzter) serieEnde()
+    }
+
+    private fun serieEnde() {
+        audioManager.abandonAudioFocusRequest(focusRequest)
+        mainHandler.post { sensorAbmelden() }
     }
 
     /** Spielt den Ton im eigenen Prozess (nicht per TTS), [fertig] kommt bei Ende und bei Fehler. Null, wenn es nicht ging. */
@@ -380,34 +461,44 @@ class Speaker(
             val p = spieleTon(prefs.gongTon, ::gongFertig) ?: return
             gong = p
             gongLaeuft = true
+            mainHandler.postDelayed(gongWaechter, GONG_MAX_MS)
         }
     }
 
     private fun gongFertig(p: MediaPlayer) {
-        val liste: List<Pair<String, Int>>
+        val liste: List<Gewartet>
         synchronized(lock) {
             if (gong !== p) {
                 freigeben(p)
                 return
             }
+            mainHandler.removeCallbacks(gongWaechter)
             gong = null
             gongLaeuft = false
             liste = nachGong.toList()
             nachGong.clear()
         }
         freigeben(p)
-        liste.forEach { (text, modus) -> sprich(text, modus) }
+        val nicht = ArrayList<String>()
+        liste.forEach { g ->
+            if (darfSprechen?.invoke() == false) {
+                onVerworfen?.invoke("Nicht gesprochen (beim Nachholen gesperrt)")
+                finished(g.id)
+            } else if (!sprich(g.id, g.text, g.modus)) {
+                nicht.add(g.text)
+            }
+        }
+        if (nicht.isNotEmpty()) onNichtGesprochen?.invoke(nicht)
     }
 
-    /** Hält den Gong an und verwirft die Sätze, die auf ihn warten. Liefert, wie viele das waren. */
-    private fun stopGong(): Int {
+    /** Hält den Gong an und verwirft die Sätze, die auf ihn warten (ihre IDs bleiben in [aktiv]). */
+    private fun stopGong() {
         val p: MediaPlayer?
-        val verworfen: Int
         synchronized(lock) {
+            mainHandler.removeCallbacks(gongWaechter)
             p = gong
             gong = null
             gongLaeuft = false
-            verworfen = nachGong.size
             nachGong.clear()
         }
         if (p != null) {
@@ -418,10 +509,16 @@ class Speaker(
             }
             freigeben(p)
         }
-        return verworfen
     }
 
-    // Die drei folgenden nur auf dem Haupt-Thread aufrufen.
+    // Die folgenden nur auf dem Haupt-Thread aufrufen.
+
+    private fun serieStart() {
+        if (prefs.umdrehenStoppt) sensorAnmelden()
+        wacheLeer = 0
+        mainHandler.removeCallbacks(wache)
+        mainHandler.postDelayed(wache, WACHE_MS)
+    }
 
     private fun sensorAnmelden() {
         if (sensorAktiv) return
@@ -431,8 +528,16 @@ class Speaker(
                 ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
                 ?: return
             lageFlach = null
-            scharf = false
+            nah = null
+            nichtFlachOk = false
+            ferngemeldet = false
+            abbruchGeplant = false
+            mainHandler.removeCallbacks(nichtFlachStabil)
+            mainHandler.removeCallbacks(umdrehenAbbruch)
             sensorAktiv = sm.registerListener(sensorListener, sensor, SensorManager.SENSOR_DELAY_UI, mainHandler)
+            val naehe = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+            hatNaehe = sensorAktiv && naehe != null &&
+                sm.registerListener(sensorListener, naehe, SensorManager.SENSOR_DELAY_UI, mainHandler)
         } catch (e: Exception) {
             sensorAktiv = false
         }
@@ -440,6 +545,9 @@ class Speaker(
 
     private fun sensorAbmelden() {
         mainHandler.removeCallbacks(umdrehenAbbruch)
+        mainHandler.removeCallbacks(nichtFlachStabil)
+        mainHandler.removeCallbacks(wache)
+        abbruchGeplant = false
         if (!sensorAktiv) return
         sensorAktiv = false
         try {
@@ -449,9 +557,35 @@ class Speaker(
         }
     }
 
+    /**
+     * Scharf ist Umdrehen erst, wenn das Handy in dieser Ansage 300 ms nicht flach lag und (mit Näherungssensor)
+     * einmal „fern“ gemeldet wurde. Ausgelöst wird bei flach (und mit Näherungssensor nah), 400 ms stabil.
+     */
+    private fun pruefeUmdrehen() {
+        val scharf = nichtFlachOk && (!hatNaehe || ferngemeldet)
+        val ausloesen = scharf && lageFlach == true && (!hatNaehe || nah == true)
+        if (ausloesen) {
+            if (!abbruchGeplant) {
+                abbruchGeplant = true
+                mainHandler.postDelayed(umdrehenAbbruch, FLACH_STABIL_MS)
+            }
+        } else {
+            abbruchGeplant = false
+            mainHandler.removeCallbacks(umdrehenAbbruch)
+        }
+    }
+
+    /** Wache: seit 10 s spricht nichts und kein Gong läuft, aber Fokus und Sensor sind noch offen. */
+    private fun zuruecksetzen() {
+        synchronized(lock) { aktiv.clear() }
+        audioManager.abandonAudioFocusRequest(focusRequest)
+        sensorAbmelden()
+        onVerworfen?.invoke("Sprachausgabe zurückgesetzt (nichts lief mehr)")
+    }
+
     /** Handy wurde mit dem Display nach unten hingelegt: laufende Ansage beenden. Künftige Ansagen bleiben unberührt. */
     private fun abbrechen() {
-        if (outstanding.get() == 0) return
+        if (aktiv.isEmpty()) return
         try {
             stopGong()
             synchronized(pending) { pending.clear() }
@@ -459,7 +593,7 @@ class Speaker(
         } catch (e: Exception) {
             // trotzdem aufräumen
         }
-        outstanding.set(0)
+        synchronized(lock) { aktiv.clear() }
         audioManager.abandonAudioFocusRequest(focusRequest)
         sensorAbmelden()
         onAbgebrochen?.invoke()
@@ -474,7 +608,7 @@ class Speaker(
         }
         tts.stop()
         tts.shutdown()
-        outstanding.set(0)
+        synchronized(lock) { aktiv.clear() }
         audioManager.abandonAudioFocusRequest(focusRequest)
     }
 }

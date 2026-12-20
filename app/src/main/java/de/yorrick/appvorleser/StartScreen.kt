@@ -293,6 +293,17 @@ fun StartScreen(
 
             SectionTitle("System")
             SettingsGroup {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    row { shape ->
+                        SwitchRow(
+                            shape = shape,
+                            title = "Farben vom Hintergrundbild",
+                            subtitle = "Aus: App-Farbe Terrakotta",
+                            checked = settings.dynamicColor,
+                            onChange = settings::setDynamicColor,
+                        )
+                    }
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     row { shape ->
                         ClickRow(

@@ -28,6 +28,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `UpdateController.kt` – prozessweiter Zustand des Updates (Prüfen, Laden, Bereit, Fehler), überlebt das Neuöffnen der App
 - `VorleserTile.kt` – Schnellschalter-Kachel, schaltet den Vorleser an und aus
 - `MainActivity.kt` – Activity (Lebenszyklus, Speaker, Update-Anbindung, Berechtigungen) und Navigation zwischen Start, Apps und KI
+- `Farben.kt` – Farbschema Terrakotta (hell und dunkel), Standard der App
 - `SettingsState.kt` – beobachtbarer Spiegel der Einstellungen für alle Ansichten, schreibt Änderungen sofort in `Prefs`
 - `Komponenten.kt` – gemeinsame Bausteine: gruppierte Listenzeilen, Abschnittstitel, App-Symbol, Zeit- und Auswahldialog
 - `StartScreen.kt` – Startseite mit Statuskarte, Test-Ansage, Zugriffs- und Update-Karte sowie den Einstellungsgruppen
@@ -62,7 +63,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - „Nur wenn Ton an ist“: still bei Lautlos, Vibration, „Bitte nicht stören“ und während Anrufen
 - Standard ist ein Kurzhinweis. Bei Claude ohne „Inhalt mit vorlesen“ nur „Claude hat eine Rückfrage.“
   oder „Hinweis von Claude.“, ohne Chattitel und ohne Inhalt. Der Inhalt kommt nur mit Schalter.
-- Native Optik: Material 3 und Dynamic Color, keine Web-Optik
+- Native Optik: Material 3, keine Web-Optik. Standard ist die App-Farbe Terrakotta, Dynamic Color (Farben vom Hintergrundbild) per Schalter.
 - KI-Deutung: Bei Claude klar unterscheiden zwischen „Claude hat eine Rückfrage“ (nachschauen) und
   „Hinweis von Claude“ (nur Info). Erinnerungen anderer Apps (z. B. Yazio, Wasser) als freundliche Erinnerung.
   Ohne Internet, ohne Schlüssel oder bei Fehlern immer die einfache Ansage aus `Ansage.kt`.

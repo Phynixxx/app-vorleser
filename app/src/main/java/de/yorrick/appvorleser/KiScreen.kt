@@ -159,19 +159,27 @@ fun KiScreen(
                             }
                         }
                     } else {
-                        SettingsRow(
-                            shape = shape,
-                            title = "Gemini-API-Schlüssel",
-                            subtitle = "Gespeichert, endet auf …${saved.takeLast(3)}. Bleibt nur auf deinem Handy.",
-                            trailing = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(onClick = { confirmRemove = true }) {
-                                        Text("Entfernen")
-                                    }
+                        RowContainer(shape) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Gemini-API-Schlüssel", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    "Gespeichert, endet auf …${saved.takeLast(3)}. Bleibt nur auf deinem Handy.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    TextButton(onClick = { confirmRemove = true }) { Text("Entfernen") }
+                                    Spacer(Modifier.width(8.dp))
                                     OutlinedButton(onClick = { draft = ""; editing = true }) { Text("Ändern") }
                                 }
-                            },
-                        )
+                            }
+                        }
                     }
                 }
                 row { shape ->

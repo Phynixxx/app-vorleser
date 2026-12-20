@@ -21,10 +21,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -88,9 +86,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val updateState by UpdateController.state.collectAsState()
-            VorleserTheme {
+            val settings = remember { SettingsState(prefs) }
+            VorleserTheme(dynamicColor = settings.dynamicColor) {
                 MainScreen(
                     prefs = prefs,
+                    settings = settings,
                     granted = listenerGranted,
                     voices = voiceOptions,
                     voicesLoaded = voicesLoaded,
@@ -380,6 +380,7 @@ private enum class Ansicht { START, APPS, KI }
 @Composable
 private fun MainScreen(
     prefs: Prefs,
+    settings: SettingsState,
     granted: Boolean,
     voices: List<ChoiceOption>,
     voicesLoaded: Boolean,
@@ -392,7 +393,6 @@ private fun MainScreen(
     actions: ScreenActions,
 ) {
     val context = LocalContext.current
-    val settings = remember { SettingsState(prefs) }
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     val startScroll = rememberScrollState()
     // Als Name gespeichert, damit die Ansicht ein Neuerstellen der Activity übersteht
@@ -454,14 +454,14 @@ private fun MainScreen(
 }
 
 @Composable
-private fun VorleserTheme(content: @Composable () -> Unit) {
+private fun VorleserTheme(dynamicColor: Boolean, content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val context = LocalContext.current
     val scheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
+        dark -> Farben.dunkel
+        else -> Farben.hell
     }
     MaterialTheme(colorScheme = scheme, content = content)
 }

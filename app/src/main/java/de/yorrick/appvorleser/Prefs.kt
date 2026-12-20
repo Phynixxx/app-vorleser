@@ -81,6 +81,11 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_QUIET_END, 7 * 60)
         set(value) = sp.edit().putInt(KEY_QUIET_END, value).apply()
 
+    /** Farben vom Hintergrundbild (Dynamic Color). Aus: App-Farbe Terrakotta. */
+    var dynamicColor: Boolean
+        get() = sp.getBoolean(KEY_DYNAMIC_COLOR, false)
+        set(value) = sp.edit().putBoolean(KEY_DYNAMIC_COLOR, value).apply()
+
     fun setPackageEnabled(pkg: String, on: Boolean) {
         packages = if (on) packages + pkg else packages - pkg
     }
@@ -104,5 +109,6 @@ class Prefs(context: Context) {
         private const val KEY_QUIET = "quiet_enabled"
         private const val KEY_QUIET_START = "quiet_start"
         private const val KEY_QUIET_END = "quiet_end"
+        private const val KEY_DYNAMIC_COLOR = "dynamic_color"
     }
 }

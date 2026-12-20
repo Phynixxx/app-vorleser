@@ -30,6 +30,8 @@ class SettingsState(private val prefs: Prefs) {
     val quietStart: Int get() = _quietStart
     private var _quietEnd by mutableStateOf(prefs.quietEnd)
     val quietEnd: Int get() = _quietEnd
+    private var _dynamicColor by mutableStateOf(prefs.dynamicColor)
+    val dynamicColor: Boolean get() = _dynamicColor
     var voiceName by mutableStateOf(prefs.voiceName)
         private set
 
@@ -53,6 +55,7 @@ class SettingsState(private val prefs: Prefs) {
     fun setBatchEnabled(on: Boolean) { _batchEnabled = on; prefs.batchEnabled = on }
     fun setQuietEnabled(on: Boolean) { _quietEnabled = on; prefs.quietEnabled = on }
     fun setQuietStart(minutes: Int) { _quietStart = minutes; prefs.quietStart = minutes }
+    fun setDynamicColor(on: Boolean) { _dynamicColor = on; prefs.dynamicColor = on }
     fun setQuietEnd(minutes: Int) { _quietEnd = minutes; prefs.quietEnd = minutes }
     fun setVoice(id: String) { voiceName = id; prefs.voiceName = id }
     fun commitRate() { prefs.speechRate = rate }

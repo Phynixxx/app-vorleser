@@ -8,7 +8,7 @@ Das Projekt ist komplett kostenlos. Keine Dienste, Bibliotheken oder Modelle, di
 Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, GitHub Actions bei öffentlichem Repo).
 
 ## Stack
-- Kotlin 2.0.21, Jetpack Compose (BOM 2024.12.01), Material 3 mit Dynamic Color
+- Kotlin 2.0.21, Jetpack Compose (BOM 2024.12.01), Material 3 (Terrakotta, Dynamic Color per Schalter)
 - AGP 8.7.3, Gradle 8.14.3 über den Wrapper, JDK 17+
 - compileSdk und targetSdk 35, minSdk 29
 - Paket und applicationId: `de.yorrick.appvorleser`

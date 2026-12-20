@@ -1,0 +1,63 @@
+name: Build und Release
+
+# Bei jedem Push auf main: testen, bauen und die APK als GitHub-Release veröffentlichen.
+# Die App findet das Release über den Update-Knopf.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signaturschlüssel einrichten
+        # Derselbe Debug-Schlüssel wie in Android Studio auf Yorricks PC,
+        # damit GitHub-Builds als Update über die installierte App passen.
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_B64" ]; then
+            echo "::error::Das Secret DEBUG_KEYSTORE_B64 fehlt."
+            exit 1
+          fi
+          mkdir -p ~/.android
+          echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+
+      - name: Versionsnummer festlegen
+        # Minuten seit dem 1.1.2026 (UTC), wie in app/build.gradle.kts
+        run: |
+          CODE=$(( $(date -u +%s) / 60 - 29453760 ))
+          echo "APP_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=$(date -u +%Y.%m.%d)-$CODE" >> "$GITHUB_ENV"
+
+      - name: Testen und bauen
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+      - name: Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="app-vorleser-$APP_VERSION_NAME.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
+          git log -1 --pretty=%B > notes.txt
+          gh release create "v$APP_VERSION_CODE" "$APK" \
+            --title "App-Vorleser $APP_VERSION_NAME" \
+            --notes-file notes.txt \
+            --latest

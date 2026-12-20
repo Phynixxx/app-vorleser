@@ -1,0 +1,153 @@
+package de.yorrick.appvorleser
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Deutet eine Benachrichtigung mit Gemini über die kostenlose Stufe der Gemini API
+ * und formuliert daraus eine kurze Ansage.
+ *
+ * Läuft blockierend, also nie auf dem Haupt-Thread aufrufen.
+ * Bei jedem Fehler wirft die Funktion eine Exception, der Aufrufer fällt dann auf [Ansage] zurück.
+ */
+object KiDeutung {
+
+    /** Kostenlose Modelle in Reihenfolge; das zweite springt ein, wenn das erste nicht verfügbar ist. */
+    private val MODELS = listOf("gemini-3.1-flash-lite", "gemini-3.5-flash")
+
+    enum class Art(val label: String) {
+        RUECKFRAGE("Rückfrage"),
+        HINWEIS("Hinweis"),
+        ERINNERUNG("Erinnerung"),
+        NACHRICHT("Nachricht"),
+    }
+
+    data class Ergebnis(val art: Art, val ansage: String, val modell: String)
+
+    private class ModelUnavailable(message: String) : IOException(message)
+
+    private val SYSTEM = """
+        Du bekommst eine Handy-Benachrichtigung. Formuliere daraus genau eine kurze Ansage auf Deutsch,
+        die eine Sprachausgabe vorliest. Sprich den Nutzer mit du an. Natürlich und freundlich,
+        kein Markdown, keine Emojis, keine Links, kein Code, keine Anführungszeichen.
+
+        Ordne die Benachrichtigung einer Art zu:
+        - RUECKFRAGE: Jemand wartet auf eine Antwort, Entscheidung oder Freigabe. Der Nutzer sollte nachschauen.
+        - HINWEIS: Reine Information, zum Beispiel eine Aufgabe ist fertig oder ein Status hat sich geändert. Nichts zu tun.
+        - ERINNERUNG: Die App erinnert an etwas, das der Nutzer tun soll, zum Beispiel Wasser trinken.
+          Formuliere es als freundliche Erinnerung, zum Beispiel: Denk dran, etwas zu trinken.
+        - NACHRICHT: Eine persönliche Nachricht von einer Person.
+
+        Claude ist ein KI-Assistent. Stellt Claude eine Frage, wartet auf eine Entscheidung oder Freigabe
+        oder kann ohne den Nutzer nicht weitermachen, ist es RUECKFRAGE: Beginne mit „Claude hat eine Rückfrage“
+        und nenne kurz das Thema. Hat Claude etwas erledigt oder informiert nur, ist es HINWEIS:
+        Beginne mit „Hinweis von Claude“ und nenne kurz das Thema.
+
+        Bei „Inhalt mitlesen: nein“ höchstens 10 Wörter, nur die Art und höchstens ein Stichwort, keine Inhalte.
+        Bei „Inhalt mitlesen: ja“ darfst du den Kern in einem zweiten kurzen Satz zusammenfassen, insgesamt höchstens 35 Wörter.
+        Nenne den App-Namen nur, wenn er für das Verständnis hilft.
+    """.trimIndent()
+
+    fun deute(
+        apiKey: String,
+        appName: String,
+        packageName: String,
+        title: String?,
+        text: String?,
+        readContent: Boolean,
+    ): Ergebnis {
+        val user = buildString {
+            append("App: ").append(appName).append(" (").append(packageName).append(")\n")
+            append("Titel: ").append(title.orEmpty().take(300)).append('\n')
+            append("Text: ").append(text.orEmpty().take(1500)).append('\n')
+            append("Inhalt mitlesen: ").append(if (readContent) "ja" else "nein")
+        }
+        var lastError: IOException? = null
+        for (model in MODELS) {
+            try {
+                return request(apiKey.trim(), model, user)
+            } catch (e: ModelUnavailable) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IOException("Kein Modell verfügbar")
+    }
+
+    private fun request(apiKey: String, model: String, user: String): Ergebnis {
+        val schema = JSONObject()
+            .put("type", "OBJECT")
+            .put(
+                "properties",
+                JSONObject()
+                    .put("art", JSONObject().put("type", "STRING").put("enum", JSONArray(Art.entries.map { it.name })))
+                    .put("ansage", JSONObject().put("type", "STRING")),
+            )
+            .put("required", JSONArray(listOf("art", "ansage")))
+
+        val body = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM))))
+            .put(
+                "contents",
+                JSONArray().put(
+                    JSONObject()
+                        .put("role", "user")
+                        .put("parts", JSONArray().put(JSONObject().put("text", user))),
+                ),
+            )
+            .put(
+                "generationConfig",
+                JSONObject()
+                    .put("temperature", 0.3)
+                    .put("maxOutputTokens", 1024)
+                    .put("responseMimeType", "application/json")
+                    .put("responseSchema", schema),
+            )
+
+        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 5_000
+            readTimeout = 10_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("x-goog-api-key", apiKey)
+        }
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code == 404) throw ModelUnavailable("Modell $model nicht verfügbar")
+            if (code !in 200..299) throw IOException("HTTP $code: ${errorMessage(raw)}")
+
+            val parts = JSONObject(raw)
+                .getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content").getJSONArray("parts")
+            var answer: String? = null
+            for (i in 0 until parts.length()) {
+                val part = parts.getJSONObject(i)
+                if (!part.optBoolean("thought", false) && part.has("text")) {
+                    answer = part.getString("text")
+                }
+            }
+            val cleaned = answer.orEmpty().trim()
+                .removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+            val result = JSONObject(cleaned)
+            val art = runCatching { Art.valueOf(result.getString("art")) }.getOrDefault(Art.HINWEIS)
+            val ansage = result.optString("ansage").trim()
+            if (ansage.isEmpty()) throw IOException("Leere Antwort von Gemini")
+            return Ergebnis(art, ansage, model)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun errorMessage(raw: String): String = try {
+        JSONObject(raw).getJSONObject("error").getString("message")
+    } catch (e: Exception) {
+        raw.take(200)
+    }
+}

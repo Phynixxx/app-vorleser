@@ -1,0 +1,102 @@
+# App-Vorleser
+
+Android-App, die Benachrichtigungen ausgewählter Apps per Sprachausgabe vorliest. Privates Projekt von Yorrick,
+läuft auf seinem Google Pixel 8 Pro. Kein Play Store.
+
+## Grundsatz
+Das Projekt ist komplett kostenlos. Keine Dienste, Bibliotheken oder Modelle, die Geld kosten oder eine
+Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, GitHub Actions bei öffentlichem Repo).
+
+## Stack
+- Kotlin 2.0.21, Jetpack Compose (BOM 2024.12.01), Material 3 mit Dynamic Color
+- AGP 8.7.3, Gradle 8.14.3 über den Wrapper, JDK 17+
+- compileSdk und targetSdk 35, minSdk 29
+- Paket und applicationId: `de.yorrick.appvorleser`
+- Einstellungen in SharedPreferences (`Prefs.kt`), keine Datenbank
+
+## Dateien
+- `VorleserService.kt` – NotificationListenerService, filtert und entscheidet, ob vorgelesen wird
+- `Ansage.kt` – einfache Ansage ohne KI, Rückfrage-Erkennung über „?“ (reine Logik, hat Unit-Tests). Ist auch der Fallback.
+- `KiDeutung.kt` – deutet Benachrichtigungen über die kostenlose Gemini API (Modell gemini-3.1-flash-lite,
+  Ersatz gemini-3.5-flash) und liefert Art (RUECKFRAGE, HINWEIS, ERINNERUNG, NACHRICHT) plus Ansage als JSON
+- `Speaker.kt` – Sprachausgabe auf Deutsch, senkt währenddessen andere Audio-Wiedergabe ab
+- `Prefs.kt` – Einstellungen
+- `Updater.kt` – prüft GitHub-Releases auf eine neuere Version und übergibt die APK an den Android-Installer
+- `MainActivity.kt` – Einstellungsbildschirm mit Haken pro App, KI-Deutung, Stimme und Update-Knopf
+
+## GitHub, Versionen und Updates
+- Repo: https://github.com/Phynixxx/app-vorleser (öffentlich, Quelle der Wahrheit)
+- Jeder Push auf `main` startet `.github/workflows/release.yml`: Unit-Tests, Build, GitHub-Release mit der APK.
+  Die App zeigt neue Releases über den Update-Knopf an.
+- Die Release-Beschreibung ist die Commit-Nachricht. Erste Zeile kurz und auf Deutsch, die App zeigt sie an.
+- versionCode = Minuten seit 1.1.2026 (UTC), lokal und auf GitHub gleich berechnet, damit jeder neue Build ein Update ist.
+- Signatur: GitHub nutzt Yorricks Android-Studio-Debug-Schlüssel aus dem Secret `DEBUG_KEYSTORE_B64`.
+  Nie einen Schlüssel ins Repo legen. Wechselt der Schlüssel, passen Updates nicht mehr über die installierte App.
+
+## Befehle (Windows)
+- Bauen: `gradlew.bat assembleDebug` → `app\build\outputs\apk\debug\app-debug.apk`
+- Unit-Tests: `gradlew.bat testDebugUnitTest`
+- Lint: `gradlew.bat lintDebug`
+- Aufs Handy: `gradlew.bat installDebug` (vorher `adb devices` prüfen)
+
+## Gerät und Installation
+- Der PC hat keinen USB-C-Anschluss und hängt per LAN am Router. Das Handy wird über WLAN-Debugging verbunden
+  (`adb pair <IP:Port>`, dann `adb connect <IP:Port>`), PC und Handy hängen am selben Router.
+- Per adb installierte Builds sind in der Regel nicht von der Android-Sperre „Eingeschränkte Einstellungen“ betroffen.
+  Per APK-Datei installierte schon: dann App-Info → ⋮ → „Eingeschränkte Einstellungen zulassen“.
+
+## Festgelegtes Verhalten (nicht ohne Rückfrage ändern)
+- Vorgelesen werden nur angehakte Apps, Claude (`com.anthropic.claude`) ist standardmäßig angehakt
+- „Nur wenn Ton an ist“: still bei Lautlos, Vibration, „Bitte nicht stören“ und während Anrufen
+- Standard ist ein Kurzhinweis. Bei Claude ohne „Inhalt mit vorlesen“ nur „Claude hat eine Rückfrage.“
+  oder „Hinweis von Claude.“, ohne Chattitel und ohne Inhalt. Der Inhalt kommt nur mit Schalter.
+- Native Optik: Material 3 und Dynamic Color, keine Web-Optik
+- KI-Deutung: Bei Claude klar unterscheiden zwischen „Claude hat eine Rückfrage“ (nachschauen) und
+  „Hinweis von Claude“ (nur Info). Erinnerungen anderer Apps (z. B. Yazio, Wasser) als freundliche Erinnerung.
+  Ohne Internet, ohne Schlüssel oder bei Fehlern immer die einfache Ansage aus `Ansage.kt`.
+- Der Gemini-Schlüssel liegt nur in den SharedPreferences auf dem Handy, nie im Code oder Repo.
+- Gemini Nano auf dem Gerät scheidet aus: Pixel 8 Pro nicht unterstützt, Hintergrundnutzung blockiert.
+- Stimme: wählbare Sprach-Engine (z. B. SherpaTTS mit Piper-Stimme „thorsten“, kostenlos und offline) und Stimme.
+
+## Subagenten in diesem Projekt
+
+In `.claude/agents/` liegen kuratierte Subagenten. Sie sind bewusst so
+konfiguriert und dürfen nicht „vereinfacht" werden:
+
+- `minimal-change-engineer` (sonnet) — baut. Liefert den kleinstmöglichen Diff
+  und listet die Follow-ups auf, die er bewusst nicht gemacht hat.
+- `code-reviewer` (opus) — prüft Diffs. Bewusst **ohne** `Edit`/`Write`.
+- `reality-checker` (opus) — Gate vor der Installation aufs Handy. Bewusst **ohne** `Edit`/`Write`.
+  In dieser Projektkopie ist sein Prüfablauf auf Android und Gradle umgestellt.
+
+Ein Gate-Agent, der schreiben darf, prüft seine eigene Arbeit. Ergänze bei diesen
+beiden niemals `Edit` oder `Write` in der Tool-Allowlist.
+
+### Arbeitsweise
+
+Bei Code-Änderungen von nicht-trivialer Größe:
+
+1. `minimal-change-engineer` setzt um
+2. `code-reviewer` liest den Diff
+3. `reality-checker` entscheidet, ob es aufs Handy darf
+
+Jeder Schritt ist ein eigener Auftrag. Setze eine Änderung nicht selbst um, wenn
+sie an einen dieser Agenten delegiert werden soll — auch dann nicht, wenn sie
+klein wirkt.
+
+### Umgang mit den Ergebnissen
+
+- Der `code-reviewer` neigt dazu, zu milde zu gewichten. Prüfe bei „Blocker:
+  keine" nach, ob unter den Suggestions etwas steht, das einen Absturz, verlorene
+  Einstellungen oder einen dauerhaft stummen Dienst ermöglicht. Sowas ist ein Blocker.
+- `NEEDS WORK` vom `reality-checker` ist eine Information, keine Sperre. Es
+  bedeutet, dass Belege fehlen — nicht, dass nicht installiert werden darf. Die
+  Entscheidung trifft Yorrick.
+- Erfinde niemals Evidenz, um ein PASS zu erreichen. Fehlende Belege werden
+  benannt, nicht ersetzt.
+
+### Scope-Disziplin
+
+Wenn ein Auftrag ausdrücklich Punkte ausschließt, sind das bewusste
+Entscheidungen und keine Versäumnisse. Erledige sie nicht „bei der Gelegenheit"
+mit. Melde stattdessen, was dir aufgefallen ist, und lass es entscheiden.

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Sprechblase -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,36h24a6,6 0,0 1,6 6v16a6,6 0,0 1,-6 6h-14l-8,7v-7h-2a6,6 0,0 1,-6 -6v-16a6,6 0,0 1,6 -6z" />
+    <!-- Schallwellen -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M71,43a10,10 0,0 1,0 14" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M76,38a17,17 0,0 1,0 24" />
+    <!-- Textzeilen in der Blase -->
+    <path
+        android:fillColor="#D97757"
+        android:pathData="M40,45h16a2,2 0,0 1,0 4h-16a2,2 0,0 1,0 -4z M40,52h10a2,2 0,0 1,0 4h-10a2,2 0,0 1,0 -4z" />
+</vector>

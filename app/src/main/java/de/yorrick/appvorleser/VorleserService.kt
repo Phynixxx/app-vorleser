@@ -4,6 +4,7 @@ import android.app.Notification
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,13 +87,20 @@ class VorleserService : NotificationListenerService() {
             current == null -> null
             current.enginePackage != prefs.engine -> "Engine gewechselt"
             current.failed -> "Engine fehlgeschlagen"
-            !current.isReady() && System.currentTimeMillis() - current.erstellt > SPEAKER_BEREIT_MS ->
+            !current.isReady() && SystemClock.elapsedRealtime() - current.erstellt > SPEAKER_BEREIT_MS ->
                 "Engine nach ${SPEAKER_BEREIT_MS / 1000} Sekunden nicht bereit"
             else -> return current
         }
+        val wartende = current?.uebernehmeWartende().orEmpty()
         current?.shutdown()
-        if (grund != null) protokoll("Vorleser", "Sprachausgabe neu gestartet", grund)
-        return Speaker(this, onSpeakError = { protokoll("Vorleser", "Sprachausgabe-Fehler", it) }).also { speaker = it }
+        val neu = Speaker(this, onSpeakError = { protokoll("Vorleser", "Sprachausgabe-Fehler", it) })
+        speaker = neu
+        wartende.forEach { neu.speak(it) }
+        if (grund != null) {
+            val uebernommen = if (wartende.isEmpty()) "" else " · ${wartende.size} wartende Ansagen übernommen"
+            protokoll("Vorleser", "Sprachausgabe neu gestartet", grund + uebernommen)
+        }
+        return neu
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -241,9 +249,15 @@ class VorleserService : NotificationListenerService() {
                 infos.forEach { (app, info) -> protokoll(app, "Nicht gesprochen ($grund)", info) }
                 return@post
             }
-            val sp = speaker()
-            val bereit = sp.isReady()
-            val ausgabe = sp.speak(sentence)
+            var sp = speaker()
+            var bereit = sp.isReady()
+            var ausgabe = sp.speak(sentence)
+            if (ausgabe == Speaker.Ausgabe.FEHLER && sp.failed) {
+                // Genau ein zweiter Versuch mit neuem Speaker, keine Schleife
+                sp = speaker()
+                bereit = sp.isReady()
+                ausgabe = sp.speak(sentence)
+            }
             val am = getSystemService(AudioManager::class.java)
             val lautstaerke = am.getStreamVolume(AudioManager.STREAM_MUSIC)
             val ergebnis = when (ausgabe) {

@@ -85,7 +85,7 @@ fun StartScreen(
     resumeCount: Int,
 ) {
     val context = LocalContext.current
-    // Beim Zurückkehren in die App neu lesen (resumeCount)
+    // Verbindung und Verlauf kommen live aus Flows; resumeCount lädt beim Zurückkehren in die App zusätzlich neu
     val verbunden by VorleserService.verbundenFlow.collectAsState()
     var letzterEintrag by remember { mutableStateOf<Verlauf.Eintrag?>(null) }
     val verlaufVersion by Verlauf.version.collectAsState()

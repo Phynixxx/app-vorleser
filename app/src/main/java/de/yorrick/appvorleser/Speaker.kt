@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -42,18 +43,19 @@ class Speaker(
     /** Sprach-Engine, mit der dieser Speaker erzeugt wurde (null = Android-Standard) */
     val enginePackage: String? = prefs.engine
 
-    private val tts = if (enginePackage != null) {
-        TextToSpeech(appContext, this, enginePackage)
-    } else {
-        TextToSpeech(appContext, this)
-    }
+    // Diese Felder stehen vor `tts`, weil onInit schon synchron im Konstruktor von TextToSpeech kommen kann.
 
-    /** Zeitpunkt der Erstellung (System.currentTimeMillis) */
-    val erstellt: Long = System.currentTimeMillis()
+    /** Zeitpunkt der Erstellung (SystemClock.elapsedRealtime) */
+    val erstellt: Long = SystemClock.elapsedRealtime()
 
-    /** Wird true, wenn die Engine nicht startet oder keine Sprache nutzbar ist. Dann sollte ein neuer Speaker her. */
+    /** Wird true, wenn die Engine nicht startet oder speak() mit einem Fehler abgelehnt wird. Dann sollte ein neuer Speaker her. */
     @Volatile
     var failed = false
+        private set
+
+    /** Für die deutsche Sprache gab es keine nutzbare Stimme, die Engine nimmt ihre Standardstimme. */
+    @Volatile
+    var keineSprache = false
         private set
 
     @Volatile
@@ -66,6 +68,12 @@ class Speaker(
     private var appliedVoiceName: String? = null
     private var appliedRate: Float? = null
 
+    private val tts = if (enginePackage != null) {
+        TextToSpeech(appContext, this, enginePackage)
+    } else {
+        TextToSpeech(appContext, this)
+    }
+
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
             failed = true
@@ -76,9 +84,8 @@ class Speaker(
         tts.setAudioAttributes(attrs)
         refreshVoices()
         applyVoiceAndRate()
-        if (failed) {
-            onSpeakError?.invoke("Keine nutzbare Sprache in der Sprach-Engine")
-            return
+        if (keineSprache) {
+            onSpeakError?.invoke("Keine deutsche Sprache gefunden, Engine nutzt ihre Standardstimme")
         }
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
@@ -153,7 +160,7 @@ class Speaker(
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                 val fallback = tts.setLanguage(Locale.getDefault())
                 if (fallback == TextToSpeech.LANG_MISSING_DATA || fallback == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    failed = true
+                    keineSprache = true
                 }
             }
             appliedVoiceName = ""
@@ -181,6 +188,11 @@ class Speaker(
         return if (speakNow(text, TextToSpeech.QUEUE_ADD)) Ausgabe.GESPROCHEN else Ausgabe.FEHLER
     }
 
+    /** Nimmt die noch wartenden Sätze heraus (für einen neuen Speaker), vor [shutdown] aufrufen. */
+    fun uebernehmeWartende(): List<String> = synchronized(pending) {
+        pending.toList().also { pending.clear() }
+    }
+
     /** Für Hörproben in der App: bricht eine laufende Probe ab und spricht sofort die neue. */
     fun preview(text: String) {
         if (text.isBlank()) return
@@ -202,6 +214,7 @@ class Speaker(
         }
         val result = tts.speak(text, queueMode, null, UUID.randomUUID().toString())
         if (result != TextToSpeech.SUCCESS) {
+            failed = true
             onSpeakError?.invoke("speak() abgelehnt (Ergebnis $result)")
             finished()
             return false

@@ -12,7 +12,7 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_ENABLED, true)
         set(value) = sp.edit().putBoolean(KEY_ENABLED, value).apply()
 
-    /** Nur vorlesen, wenn das Handy auf Klingeln steht (nicht lautlos, nicht Vibration, kein Nicht stören) */
+    /** Nur vorlesen, wenn das Handy auf Klingeln steht (nicht lautlos, nicht Vibration) */
     var onlyWhenSoundOn: Boolean
         get() = sp.getBoolean(KEY_ONLY_SOUND, true)
         set(value) = sp.edit().putBoolean(KEY_ONLY_SOUND, value).apply()

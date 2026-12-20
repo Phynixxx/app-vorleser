@@ -242,7 +242,6 @@ class VorleserService : NotificationListenerService() {
         if (prefs.onlyWhenSoundOn) {
             val am = getSystemService(AudioManager::class.java)
             if (am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return "Ton aus (Lautlos/Vibration)"
-            if (isDoNotDisturb()) return "Bitte nicht stören"
         }
         if (isInCall()) return "Telefonat"
         return null
@@ -271,11 +270,6 @@ class VorleserService : NotificationListenerService() {
         if (!prefs.quietEnabled) return false
         val now = LocalTime.now()
         return Ruhezeit.aktiv(now.hour * 60 + now.minute, prefs.quietStart, prefs.quietEnd)
-    }
-
-    private fun isDoNotDisturb(): Boolean = when (currentInterruptionFilter) {
-        INTERRUPTION_FILTER_PRIORITY, INTERRUPTION_FILTER_NONE, INTERRUPTION_FILTER_ALARMS -> true
-        else -> false
     }
 
     private fun isInCall(): Boolean {

@@ -5,7 +5,7 @@ Claude (`com.anthropic.claude`) ist standardmäßig ausgewählt.
 
 ## Funktionen
 - Haken pro App: welche Apps vorgelesen werden
-- „Nur wenn Ton an ist“: still bei Lautlos, Vibration, Bitte nicht stören und während Anrufen
+- „Nur wenn Ton an ist“: still bei Lautlos, Vibration und während Anrufen. „Bitte nicht stören“ bzw. Schlafenszeitmodus halten nicht auf, still ist sonst nur die Ruhezeit.
 - Kurzhinweis („Claude hat eine Rückfrage.“ oder „Hinweis von Claude.“) oder auf Wunsch mit Inhalt
 - KI-Deutung über die kostenlose Gemini API (eigener Schlüssel, wird nur auf dem Handy gespeichert)
 - KI nur für freigegebene Apps (Haken „KI“ in der App-Liste, Standard nur Claude)

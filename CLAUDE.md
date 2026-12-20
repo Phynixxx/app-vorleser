@@ -62,7 +62,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 
 ## Festgelegtes Verhalten (nicht ohne Rückfrage ändern)
 - Vorgelesen werden nur angehakte Apps, Claude (`com.anthropic.claude`) ist standardmäßig angehakt
-- „Nur wenn Ton an ist“: still bei Lautlos, Vibration, „Bitte nicht stören“ und während Anrufen
+- „Nur wenn Ton an ist“: still bei Lautlos, Vibration und während Anrufen. „Bitte nicht stören“ bzw. Schlafenszeitmodus halten nicht auf (Entscheidung Yorrick), still ist sonst nur die Ruhezeit.
 - Standard ist ein Kurzhinweis. Bei Claude ohne „Inhalt mit vorlesen“ nur „Claude hat eine Rückfrage.“
   oder „Hinweis von Claude.“, ohne Chattitel und ohne Inhalt. Der Inhalt kommt nur mit Schalter.
 - Native Optik: Material 3, keine Web-Optik. Standard ist die App-Farbe Terrakotta, Dynamic Color (Farben vom Hintergrundbild) per Schalter.

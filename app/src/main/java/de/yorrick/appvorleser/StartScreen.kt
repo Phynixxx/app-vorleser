@@ -184,7 +184,7 @@ fun StartScreen(
                     SwitchRow(
                         shape = shape,
                         title = "Nur wenn Ton an ist",
-                        subtitle = "Still bei Lautlos, Vibration, „Bitte nicht stören“ und während Anrufen",
+                        subtitle = "Still bei Lautlos, Vibration und während Anrufen",
                         checked = settings.onlySound,
                         onChange = settings::setOnlySound,
                     )

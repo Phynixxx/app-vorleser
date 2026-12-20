@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -48,12 +49,14 @@ fun KiScreen(
     apps: List<AppEntry>?,
     aiStatus: String?,
     onGetKey: () -> Unit,
+    onKeyRemoved: () -> Unit,
     onOpenApps: () -> Unit,
     onBack: () -> Unit,
 ) {
     // Der Schlüssel selbst wird bewusst nicht mit rememberSaveable gesichert
     var editing by rememberSaveable { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
+    var confirmRemove by rememberSaveable { mutableStateOf(false) }
     val saved = settings.apiKey
     val showField = saved.isBlank() || editing
 
@@ -61,6 +64,31 @@ fun KiScreen(
         ?.filter { it.pkg in settings.selected && it.pkg in settings.aiPackages }
         ?.sortedBy { it.label.lowercase() }
         .orEmpty()
+
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("Schlüssel entfernen?") },
+            text = {
+                Text(
+                    "Ohne Schlüssel liest die App wieder die einfache Ansage vor. " +
+                        "Du kannst jederzeit einen neuen eintragen."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRemove = false
+                    settings.setApiKey("")
+                    draft = ""
+                    editing = false
+                    onKeyRemoved()
+                }) { Text("Entfernen") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemove = false }) { Text("Abbrechen") }
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -137,7 +165,7 @@ fun KiScreen(
                             subtitle = "Gespeichert, endet auf …${saved.takeLast(3)}. Bleibt nur auf deinem Handy.",
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(onClick = { settings.setApiKey(""); draft = ""; editing = false }) {
+                                    TextButton(onClick = { confirmRemove = true }) {
                                         Text("Entfernen")
                                     }
                                     OutlinedButton(onClick = { draft = ""; editing = true }) { Text("Ändern") }

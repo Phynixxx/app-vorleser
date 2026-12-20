@@ -108,10 +108,6 @@ fun StartScreen(
             if (!granted) {
                 PermissionCard(onGrant = actions.grant, onAppInfo = actions.appInfo)
             }
-            if (update.state.release != null) {
-                UpdateCard(update = update, onInstall = actions.installUpdate)
-            }
-
             StatusCard(
                 settings = settings,
                 readCount = installedSelected.size,
@@ -120,6 +116,9 @@ fun StartScreen(
                 aiStatus = aiStatus,
                 onTest = actions.test,
             )
+            if (update.state.release != null) {
+                UpdateCard(update = update, onInstall = actions.installUpdate)
+            }
 
             SectionTitle("Apps")
             SettingsGroup {
@@ -129,7 +128,7 @@ fun StartScreen(
                             shape = shape,
                             title = app.label,
                             subtitle = when {
-                                !settings.aiEnabled -> "wird vorgelesen"
+                                !(settings.aiEnabled && keySaved) -> "wird vorgelesen"
                                 app.pkg in settings.aiPackages -> "mit KI"
                                 else -> "ohne KI"
                             },
@@ -258,7 +257,7 @@ fun StartScreen(
                             !voicesLoaded -> "Wird geladen …"
                             current == null -> "Keine deutsche Stimme · antippen zum Installieren"
                             settings.voiceName == null -> "${current.label} · automatisch"
-                            else -> current.label
+                            else -> "${current.label} · spielt beim Auswählen eine Hörprobe"
                         },
                         onClick = { if (voices.isEmpty()) actions.openTtsSettings() else openDialog = "voice" },
                     )
@@ -424,7 +423,7 @@ private fun StatusCard(
     ) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 20.dp)) {
             Row(
-                modifier = Modifier.toggleable(
+                modifier = Modifier.clip(RoundedCornerShape(24.dp)).toggleable(
                     value = settings.enabled,
                     role = Role.Switch,
                     onValueChange = settings::setEnabled,

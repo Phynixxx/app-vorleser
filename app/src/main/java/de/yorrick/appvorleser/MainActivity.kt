@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
                         checkUpdate = { UpdateController.check(manual = true) },
                         installUpdate = ::installUpdate,
                         addTile = ::addTile,
+                        clearAiStatus = { aiStatus = null },
                     ),
                 )
             }
@@ -327,6 +328,7 @@ data class ScreenActions(
     val checkUpdate: () -> Unit,
     val installUpdate: () -> Unit,
     val addTile: () -> Unit,
+    val clearAiStatus: () -> Unit,
 )
 
 private fun voiceOptionsOf(speaker: Speaker): List<ChoiceOption> =
@@ -444,6 +446,7 @@ private fun MainScreen(
             apps = apps,
             aiStatus = aiStatus,
             onGetKey = actions.getKey,
+            onKeyRemoved = actions.clearAiStatus,
             onOpenApps = { appsVonKi = true; ansichtName = Ansicht.APPS.name },
             onBack = { ansichtName = Ansicht.START.name },
         )

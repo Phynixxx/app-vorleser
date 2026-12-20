@@ -475,7 +475,7 @@ private fun StatusCard(
                 Switch(
                     checked = settings.enabled,
                     onCheckedChange = null,
-                    modifier = Modifier.scale(1.2f),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp).scale(1.2f),
                 )
             }
 

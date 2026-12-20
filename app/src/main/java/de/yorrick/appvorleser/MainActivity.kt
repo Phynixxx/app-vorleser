@@ -1,16 +1,19 @@
 package de.yorrick.appvorleser
 
+import android.app.StatusBarManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.tts.Voice
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -46,6 +49,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -66,7 +70,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -84,7 +90,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -98,17 +108,26 @@ class MainActivity : ComponentActivity() {
     private var currentEngine by mutableStateOf<String?>(null)
     private var voicesLoaded by mutableStateOf(false)
     private var aiStatus by mutableStateOf<String?>(null)
-    private var availableUpdate by mutableStateOf<Updater.Release?>(null)
-    private var updateStatus by mutableStateOf<String?>(null)
-    private var updateBusy by mutableStateOf(false)
+    private var aiBusy by mutableStateOf(false)
+    private var resumeCount by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         testSpeaker = createSpeaker()
-        checkForUpdate(manual = false)
+        UpdateController.check(manual = false)
+        // Öffnet den Android-Installer einmal pro Download, wenn die App dabei im Vordergrund ist
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                UpdateController.state.collect { state ->
+                    val apk = state.apk
+                    if (apk != null && UpdateController.claimAutoInstall()) Updater.install(this@MainActivity, apk)
+                }
+            }
+        }
         enableEdgeToEdge()
         setContent {
+            val updateState by UpdateController.state.collectAsState()
             VorleserTheme {
                 MainScreen(
                     prefs = prefs,
@@ -118,13 +137,9 @@ class MainActivity : ComponentActivity() {
                     engines = engineOptions,
                     currentEngine = currentEngine,
                     aiStatus = aiStatus,
-                    update = UpdateUi(
-                        versionName = BuildConfig.VERSION_NAME,
-                        availableName = availableUpdate?.name,
-                        availableNotes = availableUpdate?.notes,
-                        status = updateStatus,
-                        busy = updateBusy,
-                    ),
+                    aiBusy = aiBusy,
+                    resumeCount = resumeCount,
+                    update = UpdateUi(versionName = BuildConfig.VERSION_NAME, state = updateState),
                     actions = ScreenActions(
                         grant = ::openListenerSettings,
                         appInfo = ::openAppInfo,
@@ -133,8 +148,9 @@ class MainActivity : ComponentActivity() {
                         openTtsSettings = ::openTtsSettings,
                         selectEngine = ::selectEngine,
                         getKey = ::openKeyPage,
-                        checkUpdate = { checkForUpdate(manual = true) },
+                        checkUpdate = { UpdateController.check(manual = true) },
                         installUpdate = ::installUpdate,
+                        addTile = ::addTile,
                     ),
                 )
             }
@@ -143,6 +159,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        UpdateController.inForeground = true
+        resumeCount++
+        if (UpdateController.state.value.resumeAfterPermission) {
+            if (packageManager.canRequestPackageInstalls()) {
+                UpdateController.start(applicationContext)
+            } else {
+                UpdateController.permissionDenied()
+            }
+        }
         listenerGranted = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         // Neu installierte Stimmen und Engines übernehmen, wenn man aus den Android-Einstellungen zurückkommt.
         // Die Abfrage ist langsam, deshalb im Hintergrund.
@@ -153,6 +178,11 @@ class MainActivity : ComponentActivity() {
                 publishSpeakerInfo(speaker)
             }.start()
         }
+    }
+
+    override fun onPause() {
+        UpdateController.inForeground = false
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -209,6 +239,8 @@ class MainActivity : ComponentActivity() {
             testSpeaker?.preview(fallback)
             return
         }
+        if (aiBusy) return
+        aiBusy = true
         aiStatus = "Gemini deutet die Test-Nachricht …"
         Thread {
             val (sentence, status) = try {
@@ -219,60 +251,42 @@ class MainActivity : ComponentActivity() {
                 fallback to "KI-Fehler, Ersatzansage gesprochen: ${e.message}"
             }
             runOnUiThread {
+                aiBusy = false
                 aiStatus = status
                 testSpeaker?.preview(sentence)
             }
         }.start()
     }
 
-    private fun checkForUpdate(manual: Boolean) {
-        if (updateBusy) return
-        updateBusy = true
-        if (manual) updateStatus = "Suche nach Updates …"
-        Thread {
-            val (release, status) = try {
-                val latest = Updater.latest()
-                when {
-                    latest == null -> null to "Auf GitHub gibt es noch keine Version."
-                    latest.versionCode > BuildConfig.VERSION_CODE -> latest to "Version ${latest.name} ist verfügbar."
-                    else -> null to "Du hast die neueste Version."
+    private fun installUpdate() {
+        val state = UpdateController.state.value
+        when (state.phase) {
+            UpdateController.Phase.READY -> state.apk?.let { Updater.install(this, it) }
+            UpdateController.Phase.AVAILABLE, UpdateController.Phase.ERROR -> {
+                if (packageManager.canRequestPackageInstalls()) {
+                    UpdateController.start(applicationContext)
+                } else {
+                    UpdateController.expectPermission()
+                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
                 }
-            } catch (e: Exception) {
-                null to "Update-Prüfung fehlgeschlagen: ${e.message}"
             }
-            runOnUiThread {
-                availableUpdate = release
-                if (manual || release != null) updateStatus = status
-                updateBusy = false
-            }
-        }.start()
+            else -> Unit
+        }
     }
 
-    private fun installUpdate() {
-        val release = availableUpdate ?: return
-        if (updateBusy) return
-        if (!packageManager.canRequestPackageInstalls()) {
-            updateStatus = "Erlaube App-Vorleser einmal, Apps zu installieren, und tippe dann nochmal auf Aktualisieren."
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-            return
-        }
-        updateBusy = true
-        updateStatus = "Lade Version ${release.name} …"
-        Thread {
-            try {
-                val apk = Updater.download(this, release)
-                runOnUiThread {
-                    updateBusy = false
-                    updateStatus = "Download fertig. Bitte die Installation bestätigen."
-                    Updater.install(this, apk)
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    updateBusy = false
-                    updateStatus = "Download fehlgeschlagen: ${e.message}"
-                }
+    private fun addTile() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val manager = getSystemService(StatusBarManager::class.java)
+        manager.requestAddTileService(
+            ComponentName(this, VorleserTile::class.java),
+            getString(R.string.tile_label),
+            Icon.createWithResource(this, R.drawable.ic_tile),
+            mainExecutor,
+        ) { result ->
+            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                Toast.makeText(this, "Die Kachel ist schon in den Schnelleinstellungen.", Toast.LENGTH_SHORT).show()
             }
-        }.start()
+        }
     }
 
     private fun openListenerSettings() {
@@ -319,10 +333,7 @@ data class ChoiceOption(val id: String, val label: String)
 
 data class UpdateUi(
     val versionName: String,
-    val availableName: String?,
-    val availableNotes: String?,
-    val status: String?,
-    val busy: Boolean,
+    val state: UpdateController.State,
 )
 
 data class ScreenActions(
@@ -335,6 +346,7 @@ data class ScreenActions(
     val getKey: () -> Unit,
     val checkUpdate: () -> Unit,
     val installUpdate: () -> Unit,
+    val addTile: () -> Unit,
 )
 
 private fun voiceOptionsOf(speaker: Speaker): List<ChoiceOption> =
@@ -391,11 +403,14 @@ private fun MainScreen(
     engines: List<ChoiceOption>,
     currentEngine: String?,
     aiStatus: String?,
+    aiBusy: Boolean,
+    resumeCount: Int,
     update: UpdateUi,
     actions: ScreenActions,
 ) {
     val context = LocalContext.current
-    var enabled by remember { mutableStateOf(prefs.enabled) }
+    // Die Kachel kann den Schalter ändern, deshalb bei jeder Rückkehr in die App neu lesen
+    var enabled by remember(resumeCount) { mutableStateOf(prefs.enabled) }
     var onlySound by remember { mutableStateOf(prefs.onlyWhenSoundOn) }
     var readContent by remember { mutableStateOf(prefs.readContent) }
     var selected by remember { mutableStateOf(prefs.packages) }
@@ -441,7 +456,7 @@ private fun MainScreen(
                 PermissionCard(granted = granted, onGrant = actions.grant, onAppInfo = actions.appInfo)
             }
 
-            if (update.availableName != null) {
+            if (update.state.release != null) {
                 item {
                     UpdateCard(update = update, onInstall = actions.installUpdate)
                 }
@@ -478,6 +493,14 @@ private fun MainScreen(
                         checked = batchEnabled,
                         onChange = { batchEnabled = it; prefs.batchEnabled = it },
                     )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        ListItem(
+                            modifier = Modifier.clickable(onClick = actions.addTile),
+                            headlineContent = { Text("Schnellschalter hinzufügen") },
+                            supportingContent = { Text("Kachel „Vorleser“ zu den Schnelleinstellungen hinzufügen") },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                    }
                 }
             }
 
@@ -544,6 +567,13 @@ private fun MainScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
                     )
+                    if (aiBusy) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -552,7 +582,7 @@ private fun MainScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TextButton(onClick = actions.getKey) { Text("Schlüssel holen") }
-                        OutlinedButton(onClick = actions.test) { Text("Test-Ansage") }
+                        OutlinedButton(onClick = actions.test, enabled = !aiBusy) { Text("Test-Ansage") }
                     }
                     if (aiStatus != null) {
                         Text(
@@ -635,9 +665,21 @@ private fun MainScreen(
                 ) {
                     ListItem(
                         headlineContent = { Text("Version ${update.versionName}") },
-                        supportingContent = { Text(update.status ?: "Updates kommen über GitHub.") },
+                        supportingContent = {
+                            Column {
+                                Text(update.state.message ?: "Updates kommen über GitHub.")
+                                if (update.state.phase == UpdateController.Phase.CHECKING) {
+                                    Spacer(Modifier.height(8.dp))
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        },
                         trailingContent = {
-                            TextButton(onClick = actions.checkUpdate, enabled = !update.busy) { Text("Prüfen") }
+                            TextButton(
+                                onClick = actions.checkUpdate,
+                                enabled = update.state.phase != UpdateController.Phase.CHECKING &&
+                                    update.state.phase != UpdateController.Phase.DOWNLOADING,
+                            ) { Text("Prüfen") }
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
@@ -798,6 +840,7 @@ private fun ChoiceDialog(
 
 @Composable
 private fun UpdateCard(update: UpdateUi, onInstall: () -> Unit) {
+    val state = update.state
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -810,17 +853,42 @@ private fun UpdateCard(update: UpdateUi, onInstall: () -> Unit) {
         Column(Modifier.padding(16.dp)) {
             Text("Neue Version verfügbar", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
-            Text("Version ${update.availableName}", style = MaterialTheme.typography.bodyMedium)
-            val notes = update.availableNotes
+            Text("Version ${state.release?.name}", style = MaterialTheme.typography.bodyMedium)
+            val notes = state.release?.notes
             if (!notes.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(notes.lines().first(), style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onInstall, enabled = !update.busy) { Text("Jetzt aktualisieren") }
-            if (update.status != null) {
+            if (state.phase == UpdateController.Phase.DOWNLOADING) {
+                val progress = state.progress
+                if (progress != null) {
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            val buttonText = when (state.phase) {
+                UpdateController.Phase.DOWNLOADING ->
+                    state.progress?.let { "Wird geladen … ${(it * 100).toInt()} %" } ?: "Wird geladen …"
+                UpdateController.Phase.READY -> "Installieren"
+                UpdateController.Phase.ERROR -> "Erneut versuchen"
+                else -> "Jetzt aktualisieren"
+            }
+            Button(
+                onClick = onInstall,
+                enabled = state.phase != UpdateController.Phase.DOWNLOADING &&
+                    state.phase != UpdateController.Phase.CHECKING,
+            ) { Text(buttonText) }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Fragt Google Play Protect nach einem Scan, wähle „App scannen“. Das dauert nur ein paar Sekunden.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (state.message != null) {
                 Spacer(Modifier.height(8.dp))
-                Text(update.status, style = MaterialTheme.typography.bodySmall)
+                Text(state.message, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

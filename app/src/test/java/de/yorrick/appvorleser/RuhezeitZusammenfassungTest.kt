@@ -65,8 +65,30 @@ class RuhezeitZusammenfassungTest {
     }
 
     @Test
-    fun endeVorMitternachtLiegtAmSelbenTag() {
+    fun eintragNachMitternachtHatSeinEndeAmSelbenTag() {
         assertEquals(ms(21, 7, 0), Ruhezeit.naechstesEnde(ms(21, 3, 0), ende, zone))
+    }
+
+    @Test
+    fun eintragGenauAufDemEndeBekommtDasEndeAmNaechstenTag() {
+        assertEquals(ms(22, 7, 0), Ruhezeit.naechstesEnde(ms(21, 7, 0), ende, zone))
+    }
+
+    @Test
+    fun ruhezeitTagsueberOhneMitternacht() {
+        val bis = 15 * 60 // Ruhezeit 13:00 bis 15:00
+        assertEquals(ms(21, 15, 0), Ruhezeit.naechstesEnde(ms(21, 13, 30), bis, zone))
+        assertFalse(Ruhezeit.verfallen(ms(21, 13, 30), ms(21, 21, 0), bis, zone))
+        assertTrue(Ruhezeit.verfallen(ms(21, 13, 30), ms(21, 21, 1), bis, zone))
+    }
+
+    @Test
+    fun endeInDerZeitumstellungsluecke() {
+        // Europe/Berlin, 29.03.2026: um 02:00 springen die Uhren auf 03:00, 02:30 gibt es nicht.
+        // java.time atZone schiebt eine Zeit in der Lücke um die Länge der Lücke vor: aus 02:30 wird 03:30 (MESZ).
+        val eintrag = LocalDateTime.of(2026, 3, 28, 23, 0).atZone(zone).toInstant().toEpochMilli()
+        val erwartet = LocalDateTime.of(2026, 3, 29, 3, 30).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(erwartet, Ruhezeit.naechstesEnde(eintrag, 2 * 60 + 30, zone))
     }
 
     @Test

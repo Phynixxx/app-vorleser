@@ -70,6 +70,12 @@ class VorleserService : NotificationListenerService() {
         speaker()
         instanz = WeakReference(this)
         entsperrenAnmelden()
+        // Alarme überleben keinen Neustart: bei gemerkten Einträgen neu stellen (liegt das Ende zurück, feuert er sofort)
+        try {
+            Ruhezeitspeicher.laden(this).minOfOrNull { it.zeit }?.let { alarmStellen(it) }
+        } catch (e: Exception) {
+            protokoll("Vorleser", "Alarm für Zusammenfassung fehlgeschlagen", e.javaClass.simpleName)
+        }
     }
 
     override fun onListenerDisconnected() {
@@ -205,7 +211,7 @@ class VorleserService : NotificationListenerService() {
                 einfacheAnsage(auftrag)
             }
             if (sammelnInRuhezeit) {
-                ruhezeitMerken(eintrag, appName, info)
+                ruhezeitMerken(eintrag, appName, info, now)
             } else if (batchEnabled) {
                 batch.add(eintrag)
                 batchInfo.add(appName to info)
@@ -321,12 +327,11 @@ class VorleserService : NotificationListenerService() {
     }
 
     /** Läuft auf dem Worker-Thread: Rückfragen und Erinnerungen der Ruhezeit merken, nie sprechen. */
-    private fun ruhezeitMerken(eintrag: Sammelansage.Eintrag, appName: String, info: String) {
+    private fun ruhezeitMerken(eintrag: Sammelansage.Eintrag, appName: String, info: String, eingang: Long) {
         try {
             if (eintrag.art == KiDeutung.Art.RUECKFRAGE || eintrag.art == KiDeutung.Art.ERINNERUNG) {
-                val jetzt = System.currentTimeMillis()
-                Ruhezeitspeicher.hinzufuegen(this, Ruhezeitspeicher.Eintrag(jetzt, appName, eintrag.art))
-                alarmStellen(jetzt)
+                Ruhezeitspeicher.hinzufuegen(this, Ruhezeitspeicher.Eintrag(eingang, appName, eintrag.art))
+                alarmStellen(eingang)
                 protokoll(appName, "Nicht gesprochen (Ruhezeit) · für Zusammenfassung gemerkt", info)
             } else {
                 protokoll(appName, "Nicht gesprochen (Ruhezeit)", info)
@@ -353,12 +358,18 @@ class VorleserService : NotificationListenerService() {
     private fun entsperrenAnmelden() {
         try {
             entsperrReceiver?.let { unregisterReceiver(it) }
-            entsperrReceiver = null
+        } catch (e: Exception) {
+            // war schon abgemeldet
+        }
+        entsperrReceiver = null
+        try {
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) = ruhezeitZusammenfassung()
             }
+            // EXPORTED, weil SystemUI ACTION_USER_PRESENT unter fremder UID sendet. Unbedenklich: geschützter System-Broadcast,
+            // andere Apps können ihn nicht senden.
             ContextCompat.registerReceiver(
-                this, receiver, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED,
+                this, receiver, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED,
             )
             entsperrReceiver = receiver
         } catch (e: Exception) {
@@ -384,7 +395,12 @@ class VorleserService : NotificationListenerService() {
         try {
             if (!verbunden || worker == null) return
             val alle = Ruhezeitspeicher.laden(this)
-            if (alle.isEmpty() || isQuietTime()) return
+            if (alle.isEmpty()) return
+            if (isQuietTime()) {
+                // Alarm kam zu früh (oder das Ende wurde geändert): auf das aktuelle Ende neu stellen
+                alarmStellen(System.currentTimeMillis())
+                return
+            }
 
             val jetzt = System.currentTimeMillis()
             val (alt, frisch) = alle.partition { Ruhezeit.verfallen(it.zeit, jetzt, prefs.quietEnd) }
@@ -404,12 +420,25 @@ class VorleserService : NotificationListenerService() {
                 protokoll("Vorleser", "Zusammenfassung der Ruhezeit nicht gesprochen ($grund)", "")
                 return
             }
-            if (speaker().speak(satz) == Speaker.Ausgabe.FEHLER) {
+            var sp = speaker()
+            var ausgabe = sp.speak(satz)
+            if (ausgabe == Speaker.Ausgabe.FEHLER && sp.failed) {
+                // Genau ein zweiter Versuch mit neuem Speaker, keine Schleife
+                sp = speaker()
+                ausgabe = sp.speak(satz)
+            }
+            if (ausgabe == Speaker.Ausgabe.FEHLER) {
                 protokoll("Vorleser", "Zusammenfassung der Ruhezeit: Sprachausgabe-Fehler", "")
                 return
             }
             Ruhezeitspeicher.entfernen(this, frisch)
-            protokoll("Vorleser", "Zusammenfassung der Ruhezeit gesprochen", "„$satz“")
+            val lautstaerke = getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_MUSIC)
+            val ergebnis = when {
+                ausgabe == Speaker.Ausgabe.WARTET -> "Zusammenfassung der Ruhezeit an Sprachausgabe übergeben (wartet)"
+                lautstaerke == 0 -> "Zusammenfassung der Ruhezeit gesprochen, aber Medienlautstärke ist 0"
+                else -> "Zusammenfassung der Ruhezeit gesprochen"
+            }
+            protokoll("Vorleser", ergebnis, "„$satz“")
         } catch (e: Exception) {
             protokoll("Vorleser", "Zusammenfassung der Ruhezeit fehlgeschlagen", e.javaClass.simpleName)
         }

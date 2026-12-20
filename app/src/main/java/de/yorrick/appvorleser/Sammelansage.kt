@@ -34,6 +34,25 @@ object Sammelansage {
         return "$sammelsatz $einzeln"
     }
 
+    /**
+     * Ansage nach der Ruhezeit, zum Beispiel „Während der Ruhezeit: eine Rückfrage von Claude und eine Erinnerung von YAZIO.“
+     * Es zählen nur Rückfragen und Erinnerungen, [Eintrag.ansage] wird nicht gebraucht. Ohne zählende Einträge null.
+     */
+    fun ruhezeit(eintraege: List<Eintrag>): String? {
+        val zaehlend = eintraege.filter { it.art == KiDeutung.Art.RUECKFRAGE || it.art == KiDeutung.Art.ERINNERUNG }
+        if (zaehlend.isEmpty()) return null
+        val gruppen = LinkedHashMap<Pair<String, KiDeutung.Art>, Int>()
+        for (eintrag in zaehlend) {
+            val key = eintrag.appName to eintrag.art
+            gruppen[key] = (gruppen[key] ?: 0) + 1
+        }
+        val teile = gruppen.entries
+            .sortedBy { it.key.second.ordinal }
+            .map { (key, anzahl) -> teil(key.second, anzahl, key.first) }
+        val satz = aufzaehlung(teile)
+        return "Während der Ruhezeit: $satz${if (satz.last() in ".!?") "" else "."}"
+    }
+
     private fun teil(art: KiDeutung.Art, anzahl: Int, app: String): String {
         val einzahl = anzahl == 1
         val wort = when (art) {

@@ -1,14 +1,22 @@
 package de.yorrick.appvorleser
 
+import android.app.AlarmManager
 import android.app.Notification
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.lang.ref.WeakReference
 import java.time.LocalTime
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -33,6 +41,8 @@ class VorleserService : NotificationListenerService() {
     private val recentKeys = LinkedHashMap<String, Long>()
     /** Ob für die laufende Sammelphase schon eine Ansage geplant ist. Nur Haupt-Thread. */
     private var batchScheduled = false
+    /** Empfänger für „Handy entsperrt“, solange der Dienst verbunden ist. Nur Haupt-Thread. */
+    private var entsperrReceiver: BroadcastReceiver? = null
     /** Gesammelte Ansagen der laufenden Sammelphase. Nur Worker-Thread. */
     private val batch = mutableListOf<Sammelansage.Eintrag>()
     /** Zu [batch] passend: App-Name und Details für den Verlauf. Nur Worker-Thread. */
@@ -58,10 +68,13 @@ class VorleserService : NotificationListenerService() {
         _verbunden.value = true
         protokoll("Vorleser", "Dienst verbunden", "")
         speaker()
+        instanz = WeakReference(this)
+        entsperrenAnmelden()
     }
 
     override fun onListenerDisconnected() {
         if (_verbunden.compareAndSet(true, false)) protokoll("Vorleser", "Dienst getrennt", "")
+        aufraeumenRuhezeit()
         speaker?.shutdown()
         speaker = null
         super.onListenerDisconnected()
@@ -69,6 +82,7 @@ class VorleserService : NotificationListenerService() {
 
     override fun onDestroy() {
         if (_verbunden.compareAndSet(true, false)) protokoll("Vorleser", "Dienst getrennt", "")
+        aufraeumenRuhezeit()
         mainHandler.removeCallbacksAndMessages(null)
         worker?.shutdownNow()
         worker = null
@@ -127,8 +141,13 @@ class VorleserService : NotificationListenerService() {
             return protokoll(appName, "Übersprungen (Kategorie $category)", info)
         }
 
-        val blockiert = blockierGrund()
-        if (blockiert != null) return protokoll(appName, "Nicht gesprochen ($blockiert)", info)
+        // In der Ruhezeit wird nie gesprochen. Mit Schalter wird trotzdem gedeutet und für die Zusammenfassung gemerkt,
+        // dann gelten Ton aus und Telefonat noch nicht (erst beim Sprechen der Zusammenfassung).
+        val sammelnInRuhezeit = prefs.ruhezeitZusammenfassung && isQuietTime()
+        if (!sammelnInRuhezeit) {
+            val blockiert = blockierGrund()
+            if (blockiert != null) return protokoll(appName, "Nicht gesprochen ($blockiert)", info)
+        }
 
         val extras = n.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
@@ -170,14 +189,16 @@ class VorleserService : NotificationListenerService() {
             } catch (e: Exception) {
                 einfacheAnsage(auftrag)
             }
-            if (batchEnabled) {
+            if (sammelnInRuhezeit) {
+                ruhezeitMerken(eintrag, appName, info)
+            } else if (batchEnabled) {
                 batch.add(eintrag)
                 batchInfo.add(appName to info)
             } else {
                 speakOnMain(eintrag.ansage, listOf(appName to info), sammelansage = false)
             }
         }
-        if (batchEnabled && !batchScheduled) {
+        if (batchEnabled && !sammelnInRuhezeit && !batchScheduled) {
             batchScheduled = true
             mainHandler.postDelayed({
                 batchScheduled = false
@@ -284,6 +305,101 @@ class VorleserService : NotificationListenerService() {
         }
     }
 
+    /** Läuft auf dem Worker-Thread: Rückfragen und Erinnerungen der Ruhezeit merken, nie sprechen. */
+    private fun ruhezeitMerken(eintrag: Sammelansage.Eintrag, appName: String, info: String) {
+        try {
+            if (eintrag.art == KiDeutung.Art.RUECKFRAGE || eintrag.art == KiDeutung.Art.ERINNERUNG) {
+                val jetzt = System.currentTimeMillis()
+                Ruhezeitspeicher.hinzufuegen(this, Ruhezeitspeicher.Eintrag(jetzt, appName, eintrag.art))
+                alarmStellen(jetzt)
+                protokoll(appName, "Nicht gesprochen (Ruhezeit) · für Zusammenfassung gemerkt", info)
+            } else {
+                protokoll(appName, "Nicht gesprochen (Ruhezeit)", info)
+            }
+        } catch (e: Exception) {
+            protokoll(appName, "Nicht gesprochen (Ruhezeit)", info)
+        }
+    }
+
+    /** Inexakter Alarm auf das nächste Ruhezeit-Ende, ohne Berechtigung. Gleicher Auftrag ersetzt den alten. */
+    private fun alarmStellen(jetzt: Long) {
+        try {
+            val pi = PendingIntent.getBroadcast(
+                this, 0, Intent(this, RuhezeitReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            getSystemService(AlarmManager::class.java)
+                .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, Ruhezeit.naechstesEnde(jetzt, prefs.quietEnd), pi)
+        } catch (e: Exception) {
+            protokoll("Vorleser", "Alarm für Zusammenfassung fehlgeschlagen", e.javaClass.simpleName)
+        }
+    }
+
+    private fun entsperrenAnmelden() {
+        try {
+            entsperrReceiver?.let { unregisterReceiver(it) }
+            entsperrReceiver = null
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = ruhezeitZusammenfassung()
+            }
+            ContextCompat.registerReceiver(
+                this, receiver, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            entsperrReceiver = receiver
+        } catch (e: Exception) {
+            protokoll("Vorleser", "Entsperr-Empfang fehlgeschlagen", e.javaClass.simpleName)
+        }
+    }
+
+    private fun aufraeumenRuhezeit() {
+        if (instanz?.get() === this) instanz = null
+        try {
+            entsperrReceiver?.let { unregisterReceiver(it) }
+        } catch (e: Exception) {
+            // war schon abgemeldet
+        }
+        entsperrReceiver = null
+    }
+
+    /**
+     * Haupt-Thread, bei Alarm und Entsperren: sagt die gemerkten Rückfragen und Erinnerungen einmal an.
+     * Geht es gerade nicht, bleibt der Speicher und es wird beim nächsten Entsperren erneut versucht.
+     */
+    private fun ruhezeitZusammenfassung() {
+        try {
+            if (!verbunden || worker == null) return
+            val alle = Ruhezeitspeicher.laden(this)
+            if (alle.isEmpty() || isQuietTime()) return
+
+            val jetzt = System.currentTimeMillis()
+            val (alt, frisch) = alle.partition { Ruhezeit.verfallen(it.zeit, jetzt, prefs.quietEnd) }
+            if (alt.isNotEmpty()) {
+                Ruhezeitspeicher.entfernen(this, alt)
+                protokoll("Vorleser", "Zusammenfassung der Ruhezeit verworfen (zu alt)", "${alt.size} Einträge")
+            }
+            if (frisch.isEmpty()) return
+            if (!prefs.ruhezeitZusammenfassung) {
+                Ruhezeitspeicher.entfernen(this, frisch)
+                return
+            }
+
+            val satz = Sammelansage.ruhezeit(frisch.map { Sammelansage.Eintrag(it.app, it.art, "") }) ?: return
+            val grund = if (!prefs.enabled) "Vorleser aus" else blockierGrund()
+            if (grund != null) {
+                protokoll("Vorleser", "Zusammenfassung der Ruhezeit nicht gesprochen ($grund)", "")
+                return
+            }
+            if (speaker().speak(satz) == Speaker.Ausgabe.FEHLER) {
+                protokoll("Vorleser", "Zusammenfassung der Ruhezeit: Sprachausgabe-Fehler", "")
+                return
+            }
+            Ruhezeitspeicher.entfernen(this, frisch)
+            protokoll("Vorleser", "Zusammenfassung der Ruhezeit gesprochen", "„$satz“")
+        } catch (e: Exception) {
+            protokoll("Vorleser", "Zusammenfassung der Ruhezeit fehlgeschlagen", e.javaClass.simpleName)
+        }
+    }
+
     /** Ruhezeit, Ton und Anruf: Grund, warum gerade nicht gesprochen werden darf, sonst null. */
     private fun blockierGrund(): String? {
         if (isQuietTime()) return "Ruhezeit"
@@ -340,6 +456,16 @@ class VorleserService : NotificationListenerService() {
     }
 
     companion object {
+        /** Laufende Dienst-Instanz für den Alarm-Receiver, schwach gehalten. */
+        @Volatile
+        private var instanz: WeakReference<VorleserService>? = null
+
+        /** Vom Alarm zum Ruhezeit-Ende aufgerufen. Läuft der Dienst nicht, passiert nichts (dann greift das Entsperren). */
+        fun ruhezeitEnde() {
+            val dienst = instanz?.get() ?: return
+            dienst.mainHandler.post { dienst.ruhezeitZusammenfassung() }
+        }
+
         /** Ob der Dienst gerade mit dem System verbunden ist. */
         private val _verbunden = MutableStateFlow(false)
         val verbundenFlow: StateFlow<Boolean> = _verbunden

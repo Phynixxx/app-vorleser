@@ -11,6 +11,7 @@ Claude (`com.anthropic.claude`) ist standardmäßig ausgewählt.
 - KI nur für freigegebene Apps (Haken „KI“ in der App-Liste, Standard nur Claude)
 - Feste Regeln für Erinnerungen wie Wasser trinken, ganz ohne KI
 - Ruhezeiten mit Von/Bis
+- Zusammenfassung nach der Ruhezeit: Rückfragen und Erinnerungen werden gemerkt und einmal angesagt (beim Ende oder beim nächsten Entsperren)
 - Mehrere Benachrichtigungen kurz hintereinander werden zu einer Ansage zusammengefasst
 - Wählbare Sprach-Engine, Stimme und Sprechtempo
 - Update-Knopf für neue Versionen aus den GitHub-Releases, mit Fortschrittsbalken

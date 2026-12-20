@@ -21,7 +21,9 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
   Ersatz gemini-3.5-flash) und liefert Art (RUECKFRAGE, HINWEIS, ERINNERUNG, NACHRICHT) plus Ansage als JSON
 - `Regeln.kt` – feste Regeln für typische Erinnerungen (Wasser, Essen, Medikamente), greifen vor der KI
 - `Sammelansage.kt` – fasst mehrere Benachrichtigungen zu einer Ansage zusammen (reine Logik, hat Unit-Tests)
-- `Ruhezeit.kt` – prüft, ob gerade Ruhezeit ist, auch über Mitternacht (reine Logik, hat Unit-Tests)
+- `Ruhezeit.kt` – prüft, ob gerade Ruhezeit ist, auch über Mitternacht, berechnet Ruhezeit-Ende und Verfall (reine Logik, hat Unit-Tests)
+- `Ruhezeitspeicher.kt` – merkt Rückfragen und Erinnerungen der Ruhezeit (App, Art, Zeit; eigene SharedPreferences, höchstens 50)
+- `RuhezeitReceiver.kt` – Alarm-Empfänger zum Ruhezeit-Ende, weckt die Zusammenfassung im Dienst
 - `Speaker.kt` – Sprachausgabe auf Deutsch, senkt währenddessen andere Audio-Wiedergabe ab, spielt optional einen Gong
   vor der Ansage (MediaPlayer im eigenen Prozess) und bricht die Ansage ab, wenn das Handy mit dem Display nach unten hingelegt wird
 - `tools/toene.py` – erzeugt die vier Gong-Töne selbst (numpy, ffmpeg); Ergebnis: `res/raw/gong_*.ogg`
@@ -76,6 +78,8 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - Reihenfolge der Deutung: feste Regeln, dann KI (falls für die App erlaubt, mit 24-Stunden-Zwischenspeicher),
   sonst die einfache Ansage. Regeln gelten nie für Chat-Nachrichten und nie für Claude.
 - Ruhezeiten (Von/Bis, Standard aus, 22:00 bis 07:00): in dieser Zeit wird nie vorgelesen.
+  Rückfragen und Erinnerungen werden gemerkt und nach dem Ende einmal zusammengefasst (Schalter, Standard an),
+  beim Ende oder spätestens beim nächsten Entsperren.
 - Sammelansage (Standard an): Benachrichtigungen innerhalb von 3 Sekunden ergeben eine gemeinsame Ansage,
   Rückfragen werden zuerst genannt. Eine einzelne Benachrichtigung wird normal angesagt.
 - Gemini Nano auf dem Gerät scheidet aus: Pixel 8 Pro nicht unterstützt, Hintergrundnutzung blockiert.

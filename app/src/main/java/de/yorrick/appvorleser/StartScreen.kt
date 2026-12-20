@@ -213,6 +213,17 @@ fun StartScreen(
                         },
                     )
                 }
+                if (settings.quietEnabled) {
+                    row { shape ->
+                        SwitchRow(
+                            shape = shape,
+                            title = "Zusammenfassung danach",
+                            subtitle = "Nach der Ruhezeit einmal Rückfragen und Erinnerungen ansagen",
+                            checked = settings.ruhezeitZusammenfassung,
+                            onChange = settings::setRuhezeitZusammenfassung,
+                        )
+                    }
+                }
                 row { shape ->
                     SwitchRow(
                         shape = shape,

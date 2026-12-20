@@ -81,6 +81,11 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_QUIET_END, 7 * 60)
         set(value) = sp.edit().putInt(KEY_QUIET_END, value).apply()
 
+    /** Nach der Ruhezeit einmal Rückfragen und Erinnerungen ansagen, die in der Ruhezeit kamen */
+    var ruhezeitZusammenfassung: Boolean
+        get() = sp.getBoolean(KEY_RUHEZEIT_ZUSAMMENFASSUNG, true)
+        set(value) = sp.edit().putBoolean(KEY_RUHEZEIT_ZUSAMMENFASSUNG, value).apply()
+
     /** Farben vom Hintergrundbild (Dynamic Color). Aus: App-Farbe Terrakotta. */
     var dynamicColor: Boolean
         get() = sp.getBoolean(KEY_DYNAMIC_COLOR, false)
@@ -124,6 +129,7 @@ class Prefs(context: Context) {
         private const val KEY_QUIET = "quiet_enabled"
         private const val KEY_QUIET_START = "quiet_start"
         private const val KEY_QUIET_END = "quiet_end"
+        private const val KEY_RUHEZEIT_ZUSAMMENFASSUNG = "ruhezeit_zusammenfassung"
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"
         private const val KEY_GONG_AN = "gong_an"
         private const val KEY_GONG_TON = "gong_ton"

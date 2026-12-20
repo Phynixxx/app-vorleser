@@ -54,6 +54,11 @@
             </intent-filter>
         </service>
 
+        <!-- Alarm zum Ende der Ruhezeit (inexakt, keine Berechtigung nötig) -->
+        <receiver
+            android:name=".RuhezeitReceiver"
+            android:exported="false" />
+
         <!-- Schnellschalter-Kachel zum Ein- und Ausschalten des Vorlesens -->
         <service
             android:name=".VorleserTile"

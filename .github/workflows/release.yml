@@ -34,11 +34,13 @@ jobs:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
           if [ -z "$DEBUG_KEYSTORE_B64" ]; then
-            echo "::error::Das Secret DEBUG_KEYSTORE_B64 fehlt."
-            exit 1
+            echo "::warning::Das Secret DEBUG_KEYSTORE_B64 fehlt. Es wird nur getestet und gebaut, aber nichts veröffentlicht."
+            echo "CAN_RELEASE=false" >> "$GITHUB_ENV"
+          else
+            mkdir -p ~/.android
+            echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "CAN_RELEASE=true" >> "$GITHUB_ENV"
           fi
-          mkdir -p ~/.android
-          echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
 
       - name: Versionsnummer festlegen
         # Minuten seit dem 1.1.2026 (UTC), wie in app/build.gradle.kts
@@ -51,6 +53,7 @@ jobs:
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
       - name: Release veröffentlichen
+        if: env.CAN_RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

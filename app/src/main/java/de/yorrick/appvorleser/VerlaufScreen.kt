@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,10 @@ fun verlaufZeit(epochMs: Long): String {
     return if (zeit.toLocalDate() == LocalDate.now()) zeit.format(UhrzeitFormat) else zeit.format(DatumUhrzeitFormat)
 }
 
+/** Ergebnis, bei zusammengefassten Einträgen mit Zähler, z. B. „Vorgelesen (3×)“ */
+fun verlaufErgebnis(eintrag: Verlauf.Eintrag): String =
+    if (eintrag.anzahl > 1) "${eintrag.ergebnis} (${eintrag.anzahl}×)" else eintrag.ergebnis
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VerlaufScreen(
@@ -49,7 +54,8 @@ fun VerlaufScreen(
     val context = LocalContext.current
     var eintraege by remember { mutableStateOf<List<Verlauf.Eintrag>>(emptyList()) }
 
-    LaunchedEffect(resumeCount) {
+    val version by Verlauf.version.collectAsState()
+    LaunchedEffect(resumeCount, version) {
         eintraege = withContext(Dispatchers.IO) { Verlauf.laden(context) }
     }
 
@@ -73,7 +79,7 @@ fun VerlaufScreen(
                 .padding(bottom = padding.calculateBottomPadding() + 24.dp),
         ) {
             Text(
-                "Zeigt nur angehakte Apps. Titel und Text werden nicht gespeichert.",
+                "Zeigt nur angehakte Apps. Gespeichert wird nur der gesprochene Satz, nicht Titel und Text der Benachrichtigung.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
@@ -95,7 +101,7 @@ fun VerlaufScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
-                                    Text(eintrag.ergebnis, style = MaterialTheme.typography.bodyLarge)
+                                    Text(verlaufErgebnis(eintrag), style = MaterialTheme.typography.bodyLarge)
                                     if (eintrag.details.isNotBlank()) {
                                         Text(
                                             eintrag.details,

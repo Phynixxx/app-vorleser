@@ -48,6 +48,14 @@ class Speaker(
         TextToSpeech(appContext, this)
     }
 
+    /** Zeitpunkt der Erstellung (System.currentTimeMillis) */
+    val erstellt: Long = System.currentTimeMillis()
+
+    /** Wird true, wenn die Engine nicht startet oder keine Sprache nutzbar ist. Dann sollte ein neuer Speaker her. */
+    @Volatile
+    var failed = false
+        private set
+
     @Volatile
     private var ready = false
     private val pending = ArrayDeque<String>()
@@ -60,6 +68,7 @@ class Speaker(
 
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
+            failed = true
             onSpeakError?.invoke("Sprach-Engine nicht gestartet (Status $status)")
             return
         }
@@ -67,6 +76,10 @@ class Speaker(
         tts.setAudioAttributes(attrs)
         refreshVoices()
         applyVoiceAndRate()
+        if (failed) {
+            onSpeakError?.invoke("Keine nutzbare Sprache in der Sprach-Engine")
+            return
+        }
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) = finished()
@@ -138,7 +151,10 @@ class Speaker(
         } else if (appliedVoiceName == null) {
             val result = tts.setLanguage(Locale.GERMANY)
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts.setLanguage(Locale.getDefault())
+                val fallback = tts.setLanguage(Locale.getDefault())
+                if (fallback == TextToSpeech.LANG_MISSING_DATA || fallback == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    failed = true
+                }
             }
             appliedVoiceName = ""
         }
@@ -149,14 +165,20 @@ class Speaker(
         }
     }
 
+    /** Was mit einem Satz bei [speak] passiert ist */
+    enum class Ausgabe { GESPROCHEN, WARTET, FEHLER }
+
     /** Für Benachrichtigungen: wird hinten angestellt, nichts wird abgebrochen. */
-    fun speak(text: String) {
-        if (text.isBlank()) return
+    fun speak(text: String): Ausgabe {
+        if (text.isBlank()) return Ausgabe.FEHLER
         if (!ready) {
-            synchronized(pending) { pending.addLast(text) }
-            return
+            synchronized(pending) {
+                pending.addLast(text)
+                while (pending.size > MAX_PENDING) pending.removeFirst()
+            }
+            return Ausgabe.WARTET
         }
-        speakNow(text, TextToSpeech.QUEUE_ADD)
+        return if (speakNow(text, TextToSpeech.QUEUE_ADD)) Ausgabe.GESPROCHEN else Ausgabe.FEHLER
     }
 
     /** Für Hörproben in der App: bricht eine laufende Probe ab und spricht sofort die neue. */
@@ -173,7 +195,7 @@ class Speaker(
         speakNow(text, TextToSpeech.QUEUE_FLUSH)
     }
 
-    private fun speakNow(text: String, queueMode: Int) {
+    private fun speakNow(text: String, queueMode: Int): Boolean {
         applyVoiceAndRate()
         if (outstanding.getAndIncrement() == 0) {
             audioManager.requestAudioFocus(focusRequest)
@@ -182,7 +204,14 @@ class Speaker(
         if (result != TextToSpeech.SUCCESS) {
             onSpeakError?.invoke("speak() abgelehnt (Ergebnis $result)")
             finished()
+            return false
         }
+        return true
+    }
+
+    private companion object {
+        /** Höchstens so viele Sätze warten auf eine noch nicht bereite Engine, die ältesten fallen raus. */
+        const val MAX_PENDING = 5
     }
 
     private fun finished() {

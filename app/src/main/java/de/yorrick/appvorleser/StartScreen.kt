@@ -44,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,9 +86,10 @@ fun StartScreen(
 ) {
     val context = LocalContext.current
     // Beim Zurückkehren in die App neu lesen (resumeCount)
-    val verbunden = remember(resumeCount) { VorleserService.verbunden }
+    val verbunden by VorleserService.verbundenFlow.collectAsState()
     var letzterEintrag by remember { mutableStateOf<Verlauf.Eintrag?>(null) }
-    LaunchedEffect(resumeCount) {
+    val verlaufVersion by Verlauf.version.collectAsState()
+    LaunchedEffect(resumeCount, verlaufVersion) {
         letzterEintrag = withContext(Dispatchers.IO) { Verlauf.laden(context).firstOrNull() }
     }
     var openDialog by rememberSaveable { mutableStateOf<String?>(null) }
@@ -361,7 +363,7 @@ fun StartScreen(
                     ClickRow(
                         shape = shape,
                         title = "Letzte Benachrichtigungen",
-                        subtitle = letzterEintrag?.let { "${verlaufZeit(it.zeit)} · ${it.app} · ${it.ergebnis}" }
+                        subtitle = letzterEintrag?.let { "${verlaufZeit(it.zeit)} · ${it.app} · ${verlaufErgebnis(it)}" }
                             ?: "Noch keine",
                         onClick = onOpenVerlauf,
                     )

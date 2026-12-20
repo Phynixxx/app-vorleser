@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalTime
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -52,22 +54,20 @@ class VorleserService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        verbunden = true
+        _verbunden.value = true
         protokoll("Vorleser", "Dienst verbunden", "")
         speaker()
     }
 
     override fun onListenerDisconnected() {
-        verbunden = false
-        protokoll("Vorleser", "Dienst getrennt", "")
+        if (_verbunden.compareAndSet(true, false)) protokoll("Vorleser", "Dienst getrennt", "")
         speaker?.shutdown()
         speaker = null
         super.onListenerDisconnected()
     }
 
     override fun onDestroy() {
-        if (verbunden) protokoll("Vorleser", "Dienst getrennt", "")
-        verbunden = false
+        if (_verbunden.compareAndSet(true, false)) protokoll("Vorleser", "Dienst getrennt", "")
         mainHandler.removeCallbacksAndMessages(null)
         worker?.shutdownNow()
         worker = null
@@ -76,11 +76,22 @@ class VorleserService : NotificationListenerService() {
         super.onDestroy()
     }
 
-    /** Liefert den Speaker und erzeugt ihn neu, wenn in der App eine andere Sprach-Engine gewählt wurde. */
+    /**
+     * Liefert den Speaker und erzeugt ihn neu, wenn in der App eine andere Sprach-Engine gewählt wurde,
+     * er fehlgeschlagen ist oder nach [SPEAKER_BEREIT_MS] noch nicht bereit ist. Nur beim Aufruf, nie per Timer.
+     */
     private fun speaker(): Speaker {
         val current = speaker
-        if (current != null && current.enginePackage == prefs.engine) return current
+        val grund = when {
+            current == null -> null
+            current.enginePackage != prefs.engine -> "Engine gewechselt"
+            current.failed -> "Engine fehlgeschlagen"
+            !current.isReady() && System.currentTimeMillis() - current.erstellt > SPEAKER_BEREIT_MS ->
+                "Engine nach ${SPEAKER_BEREIT_MS / 1000} Sekunden nicht bereit"
+            else -> return current
+        }
         current?.shutdown()
+        if (grund != null) protokoll("Vorleser", "Sprachausgabe neu gestartet", grund)
         return Speaker(this, onSpeakError = { protokoll("Vorleser", "Sprachausgabe-Fehler", it) }).also { speaker = it }
     }
 
@@ -230,9 +241,23 @@ class VorleserService : NotificationListenerService() {
                 infos.forEach { (app, info) -> protokoll(app, "Nicht gesprochen ($grund)", info) }
                 return@post
             }
-            speaker().speak(sentence)
-            val ergebnis = if (sammelansage) "Vorgelesen (Sammelansage)" else "Vorgelesen"
-            infos.forEach { (app, info) -> protokoll(app, ergebnis, "„$sentence“ · $info") }
+            val sp = speaker()
+            val bereit = sp.isReady()
+            val ausgabe = sp.speak(sentence)
+            val am = getSystemService(AudioManager::class.java)
+            val lautstaerke = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val ergebnis = when (ausgabe) {
+                Speaker.Ausgabe.GESPROCHEN -> when {
+                    lautstaerke == 0 -> "Vorgelesen, aber Medienlautstärke ist 0"
+                    sammelansage -> "Vorgelesen (Sammelansage)"
+                    else -> "Vorgelesen"
+                }
+                Speaker.Ausgabe.WARTET -> "Wartet auf Sprachausgabe (nicht bereit)"
+                Speaker.Ausgabe.FEHLER -> "Sprachausgabe-Fehler"
+            }
+            val technik = "Medienlautstärke $lautstaerke/${am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)} · " +
+                "Engine bereit ${if (bereit) "ja" else "nein"}"
+            infos.forEach { (app, info) -> protokoll(app, ergebnis, "„$sentence“ · $technik · $info") }
         }
     }
 
@@ -293,8 +318,12 @@ class VorleserService : NotificationListenerService() {
 
     companion object {
         /** Ob der Dienst gerade mit dem System verbunden ist. */
-        @Volatile
-        var verbunden = false
+        private val _verbunden = MutableStateFlow(false)
+        val verbundenFlow: StateFlow<Boolean> = _verbunden
+        val verbunden: Boolean get() = _verbunden.value
+
+        /** Nach so vielen Millisekunden ohne Bereitschaft wird der Speaker beim nächsten Sprechen neu erzeugt. */
+        private const val SPEAKER_BEREIT_MS = 10_000L
 
         private const val CONTENT_WINDOW_MS = 60_000L
         private const val KEY_WINDOW_MS = 5 * 60_000L

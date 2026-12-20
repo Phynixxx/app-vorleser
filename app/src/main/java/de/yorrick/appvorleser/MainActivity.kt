@@ -15,59 +15,16 @@ import android.provider.Settings
 import android.speech.tts.Voice
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -75,19 +32,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
@@ -96,7 +45,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -425,7 +373,8 @@ private fun loadApps(context: Context, selected: Set<String>): List<AppEntry> {
         .sortedWith(compareByDescending<AppEntry> { it.pkg in selected }.thenBy { it.label.lowercase() })
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class Ansicht { START, APPS, KI }
+
 @Composable
 private fun MainScreen(
     prefs: Prefs,
@@ -441,597 +390,56 @@ private fun MainScreen(
     actions: ScreenActions,
 ) {
     val context = LocalContext.current
-    // Die Kachel kann den Schalter ändern, deshalb bei jeder Rückkehr in die App neu lesen
-    var enabled by remember(resumeCount) { mutableStateOf(prefs.enabled) }
-    var onlySound by remember { mutableStateOf(prefs.onlyWhenSoundOn) }
-    var readContent by remember { mutableStateOf(prefs.readContent) }
-    var selected by remember { mutableStateOf(prefs.packages) }
+    val settings = remember { SettingsState(prefs) }
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
-    var query by remember { mutableStateOf("") }
-    var selectedVoice by remember { mutableStateOf(prefs.voiceName) }
-    var rate by remember { mutableStateOf(prefs.speechRate) }
-    var aiEnabled by remember { mutableStateOf(prefs.aiEnabled) }
-    var apiKey by remember { mutableStateOf(prefs.geminiKey) }
-    var openDialog by remember { mutableStateOf<String?>(null) }
-    var aiPackages by remember { mutableStateOf(prefs.aiPackages) }
-    var batchEnabled by remember { mutableStateOf(prefs.batchEnabled) }
-    var quietEnabled by remember { mutableStateOf(prefs.quietEnabled) }
-    var quietStart by remember { mutableStateOf(prefs.quietStart) }
-    var quietEnd by remember { mutableStateOf(prefs.quietEnd) }
+    val startScroll = rememberScrollState()
+    // Als Name gespeichert, damit die Ansicht ein Neuerstellen der Activity übersteht
+    var ansichtName by rememberSaveable { mutableStateOf(Ansicht.START.name) }
+    val ansicht = Ansicht.valueOf(ansichtName)
+
+    // Die Kachel kann den Schalter ändern, deshalb bei jeder Rückkehr in die App neu lesen
+    LaunchedEffect(resumeCount) { settings.refreshEnabled() }
 
     // Nach einem Engine-Wechsel ist die Stimmwahl zurückgesetzt
-    LaunchedEffect(voices) { selectedVoice = prefs.voiceName }
+    LaunchedEffect(voices) { settings.refreshVoice() }
 
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) { loadApps(context, prefs.packages) }
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    BackHandler(enabled = ansicht != Ansicht.START) { ansichtName = Ansicht.START.name }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            LargeTopAppBar(
-                title = { Text("App-Vorleser") },
-                scrollBehavior = scrollBehavior,
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = padding.calculateTopPadding(),
-                bottom = padding.calculateBottomPadding() + 24.dp,
-            ),
-        ) {
-            item {
-                PermissionCard(granted = granted, onGrant = actions.grant, onAppInfo = actions.appInfo)
-            }
-
-            if (update.state.release != null) {
-                item {
-                    UpdateCard(update = update, onInstall = actions.installUpdate)
-                }
-            }
-
-            item {
-                SectionTitle("Einstellungen")
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                ) {
-                    SwitchRow(
-                        title = "Vorlesen aktiv",
-                        subtitle = null,
-                        checked = enabled,
-                        onChange = { enabled = it; prefs.enabled = it },
-                    )
-                    SwitchRow(
-                        title = "Nur wenn Ton an ist",
-                        subtitle = "Still bei Lautlos, Vibration, „Bitte nicht stören“ und während Anrufen",
-                        checked = onlySound,
-                        onChange = { onlySound = it; prefs.onlyWhenSoundOn = it },
-                    )
-                    SwitchRow(
-                        title = "Inhalt mit vorlesen",
-                        subtitle = "Aus: nur ein kurzer Hinweis, z. B. „Claude hat eine Rückfrage“",
-                        checked = readContent,
-                        onChange = { readContent = it; prefs.readContent = it },
-                    )
-                    SwitchRow(
-                        title = "Mehrere zusammenfassen",
-                        subtitle = "Kommen mehrere Benachrichtigungen kurz hintereinander, gibt es eine gemeinsame Ansage",
-                        checked = batchEnabled,
-                        onChange = { batchEnabled = it; prefs.batchEnabled = it },
-                    )
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        ListItem(
-                            modifier = Modifier.clickable(onClick = actions.addTile),
-                            headlineContent = { Text("Schnellschalter hinzufügen") },
-                            supportingContent = { Text("Kachel „Vorleser“ zu den Schnelleinstellungen hinzufügen") },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        )
-                    }
-                }
-            }
-
-            item {
-                SectionTitle("Ruhezeiten")
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                ) {
-                    SwitchRow(
-                        title = "Ruhezeiten",
-                        subtitle = "In dieser Zeit wird nie vorgelesen",
-                        checked = quietEnabled,
-                        onChange = { quietEnabled = it; prefs.quietEnabled = it },
-                    )
-                    if (quietEnabled) Row(Modifier.fillMaxWidth()) {
-                        ListItem(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { openDialog = "quietStart" },
-                            headlineContent = { Text("Von") },
-                            supportingContent = { Text(Ruhezeit.format(quietStart)) },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        )
-                        ListItem(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { openDialog = "quietEnd" },
-                            headlineContent = { Text("Bis") },
-                            supportingContent = { Text(Ruhezeit.format(quietEnd)) },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        )
-                    }
-                }
-            }
-
-            item {
-                SectionTitle("KI-Deutung")
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                ) {
-                    SwitchRow(
-                        title = "Mit Gemini deuten",
-                        subtitle = "Kostenlos, braucht Internet. Gilt nur für Apps, die unten in der Liste " +
-                            "„KI“ markiert haben. Deren Text geht an Google und darf dort zur Verbesserung " +
-                            "genutzt werden. Erinnerungen wie „Wasser trinken“ erkennt die App auch ohne KI.",
-                        checked = aiEnabled,
-                        onChange = { aiEnabled = it; prefs.aiEnabled = it },
-                    )
-                    OutlinedTextField(
-                        value = apiKey,
-                        onValueChange = {
-                            apiKey = it.trim()
-                            prefs.geminiKey = apiKey
-                        },
-                        label = { Text("Gemini-API-Schlüssel") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                    )
-                    if (aiBusy) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(onClick = actions.getKey) { Text("Schlüssel holen") }
-                        OutlinedButton(onClick = actions.test, enabled = !aiBusy) { Text("Test-Ansage") }
-                    }
-                    if (aiStatus != null) {
-                        Text(
-                            text = aiStatus,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                        )
-                    }
-                }
-            }
-
-            item {
-                SectionTitle("Stimme")
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                ) {
-                    val engineLabel = engines.firstOrNull { it.id == currentEngine }?.label
-                        ?: currentEngine
-                        ?: "Wird geladen …"
-                    ListItem(
-                        modifier = Modifier.clickable(enabled = engines.isNotEmpty()) { openDialog = "engine" },
-                        headlineContent = { Text("Sprach-Engine") },
-                        supportingContent = { Text(engineLabel) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
-                    val current = voices.firstOrNull { it.id == selectedVoice } ?: voices.firstOrNull()
-                    ListItem(
-                        modifier = Modifier.clickable(enabled = voices.isNotEmpty()) { openDialog = "voice" },
-                        headlineContent = { Text("Stimme") },
-                        supportingContent = {
-                            Text(
-                                when {
-                                    !voicesLoaded -> "Wird geladen …"
-                                    current == null -> "Keine deutsche Stimme in dieser Engine gefunden"
-                                    selectedVoice == null -> "${current.label} · automatisch"
-                                    else -> current.label
-                                }
-                            )
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
-                    ListItem(
-                        headlineContent = { Text("Sprechtempo") },
-                        supportingContent = {
-                            Slider(
-                                value = rate,
-                                onValueChange = { rate = it },
-                                valueRange = 0.6f..1.6f,
-                                steps = 9,
-                                onValueChangeFinished = {
-                                    prefs.speechRate = rate
-                                    actions.previewVoice()
-                                },
-                            )
-                        },
-                        trailingContent = { Text(String.format(Locale.GERMANY, "%.1f×", rate)) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = actions.openTtsSettings) { Text("Stimmen verwalten") }
-                    OutlinedButton(onClick = actions.previewVoice) { Text("Hörprobe") }
-                }
-            }
-
-            item {
-                SectionTitle("App")
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                ) {
-                    ListItem(
-                        headlineContent = { Text("Version ${update.versionName}") },
-                        supportingContent = {
-                            Column {
-                                Text(update.state.message ?: "Updates kommen über GitHub.")
-                                if (update.state.phase == UpdateController.Phase.CHECKING) {
-                                    Spacer(Modifier.height(8.dp))
-                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                }
-                            }
-                        },
-                        trailingContent = {
-                            TextButton(
-                                onClick = actions.checkUpdate,
-                                enabled = update.state.phase != UpdateController.Phase.CHECKING &&
-                                    update.state.phase != UpdateController.Phase.DOWNLOADING,
-                            ) { Text("Prüfen") }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
-                }
-            }
-
-            item {
-                SectionTitle("Diese Apps vorlesen")
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("App suchen") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-
-            val list = apps
-            if (list == null) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator() }
-                }
-            } else {
-                val q = query.trim()
-                val filtered = if (q.isEmpty()) list else list.filter { it.label.contains(q, ignoreCase = true) }
-                items(filtered, key = { it.pkg }) { app ->
-                    AppRow(
-                        app = app,
-                        checked = app.pkg in selected,
-                        onChange = { on ->
-                            prefs.setPackageEnabled(app.pkg, on)
-                            selected = prefs.packages
-                        },
-                        aiAllowed = app.pkg in aiPackages,
-                        onAiChange = { on ->
-                            prefs.setAiAllowed(app.pkg, on)
-                            aiPackages = prefs.aiPackages
-                        },
-                    )
-                }
-            }
-        }
-    }
-
-    when (openDialog) {
-        "voice" -> ChoiceDialog(
-            title = "Stimme wählen",
-            options = voices,
-            selectedId = selectedVoice ?: voices.firstOrNull()?.id,
-            onSelect = { id ->
-                selectedVoice = id
-                prefs.voiceName = id
-                actions.previewVoice()
-            },
-            onDismiss = { openDialog = null },
+    when (ansicht) {
+        Ansicht.START -> StartScreen(
+            settings = settings,
+            apps = apps,
+            granted = granted,
+            voices = voices,
+            voicesLoaded = voicesLoaded,
+            engines = engines,
+            currentEngine = currentEngine,
+            aiStatus = aiStatus,
+            aiBusy = aiBusy,
+            update = update,
+            actions = actions,
+            scrollState = startScroll,
+            onOpenApps = { ansichtName = Ansicht.APPS.name },
+            onOpenKi = { ansichtName = Ansicht.KI.name },
         )
-        "quietStart" -> TimeDialog(
-            title = "Ruhezeit von",
-            initialMinutes = quietStart,
-            onConfirm = { minutes ->
-                quietStart = minutes
-                prefs.quietStart = minutes
-                openDialog = null
-            },
-            onDismiss = { openDialog = null },
+        Ansicht.APPS -> AppsScreen(
+            settings = settings,
+            apps = apps,
+            onBack = { ansichtName = Ansicht.START.name },
         )
-        "quietEnd" -> TimeDialog(
-            title = "Ruhezeit bis",
-            initialMinutes = quietEnd,
-            onConfirm = { minutes ->
-                quietEnd = minutes
-                prefs.quietEnd = minutes
-                openDialog = null
-            },
-            onDismiss = { openDialog = null },
-        )
-        "engine" -> ChoiceDialog(
-            title = "Sprach-Engine wählen",
-            options = engines,
-            selectedId = currentEngine,
-            onSelect = { id ->
-                actions.selectEngine(id)
-                openDialog = null
-            },
-            onDismiss = { openDialog = null },
+        Ansicht.KI -> KiScreen(
+            settings = settings,
+            apps = apps,
+            aiStatus = aiStatus,
+            onGetKey = actions.getKey,
+            onOpenApps = { ansichtName = Ansicht.APPS.name },
+            onBack = { ansichtName = Ansicht.START.name },
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TimeDialog(
-    title: String,
-    initialMinutes: Int,
-    onConfirm: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val state = rememberTimePickerState(
-        initialHour = initialMinutes / 60,
-        initialMinute = initialMinutes % 60,
-        is24Hour = true,
-    )
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { TimePicker(state = state) },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) { Text("OK") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Abbrechen") }
-        },
-    )
-}
-
-@Composable
-private fun ChoiceDialog(
-    title: String,
-    options: List<ChoiceOption>,
-    selectedId: String?,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                options.forEach { option ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelect(option.id) }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = option.id == selectedId, onClick = null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(option.label, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Fertig") }
-        },
-    )
-}
-
-@Composable
-private fun UpdateCard(update: UpdateUi, onInstall: () -> Unit) {
-    val state = update.state
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Neue Version verfügbar", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
-            Text("Version ${state.release?.name}", style = MaterialTheme.typography.bodyMedium)
-            val notes = state.release?.notes
-            if (!notes.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(notes.lines().first(), style = MaterialTheme.typography.bodySmall)
-            }
-            Spacer(Modifier.height(12.dp))
-            if (state.phase == UpdateController.Phase.DOWNLOADING) {
-                val progress = state.progress
-                if (progress != null) {
-                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-                Spacer(Modifier.height(12.dp))
-            } else if (state.phase == UpdateController.Phase.CHECKING) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(12.dp))
-            }
-            val buttonText = when (state.phase) {
-                UpdateController.Phase.DOWNLOADING ->
-                    state.progress?.let { "Wird geladen … ${(it * 100).toInt()} %" } ?: "Wird geladen …"
-                UpdateController.Phase.READY -> "Installieren"
-                UpdateController.Phase.ERROR -> "Erneut versuchen"
-                else -> "Jetzt aktualisieren"
-            }
-            Button(
-                onClick = onInstall,
-                enabled = state.phase != UpdateController.Phase.DOWNLOADING &&
-                    state.phase != UpdateController.Phase.CHECKING,
-            ) { Text(buttonText) }
-            if (state.phase == UpdateController.Phase.DOWNLOADING || state.phase == UpdateController.Phase.READY) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Schlägt Google Play Protect einen Scan vor, wähle „App scannen“.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (state.message != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(state.message, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PermissionCard(granted: Boolean, onGrant: () -> Unit, onAppInfo: () -> Unit) {
-    if (granted) {
-        ListItem(
-            headlineContent = { Text("Zugriff auf Benachrichtigungen aktiv") },
-            supportingContent = { Text("Neue Benachrichtigungen der ausgewählten Apps werden vorgelesen.") },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-        )
-        return
-    }
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Zugriff fehlt noch", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Damit die App Benachrichtigungen lesen kann, musst du den Zugriff einmal erlauben.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onGrant) { Text("Zugriff erlauben") }
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "Schalter ausgegraut? Dann App-Info öffnen, oben rechts auf ⋮ tippen, " +
-                    "„Eingeschränkte Einstellungen zulassen“ wählen und es nochmal versuchen.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Spacer(Modifier.height(8.dp))
-            FilledTonalButton(onClick = onAppInfo) { Text("App-Info öffnen") }
-        }
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 28.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
-    )
-}
-
-@Composable
-private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    ListItem(
-        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
-        headlineContent = { Text(title) },
-        supportingContent = if (subtitle != null) {
-            { Text(subtitle) }
-        } else {
-            null
-        },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AppRow(
-    app: AppEntry,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-    aiAllowed: Boolean,
-    onAiChange: (Boolean) -> Unit,
-) {
-    ListItem(
-        modifier = Modifier
-            .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange),
-        leadingContent = {
-            if (app.icon != null) {
-                Image(bitmap = app.icon, contentDescription = null, modifier = Modifier.size(40.dp))
-            } else {
-                Spacer(Modifier.size(40.dp))
-            }
-        },
-        headlineContent = { Text(app.label) },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (checked) {
-                    FilterChip(
-                        selected = aiAllowed,
-                        onClick = { onAiChange(!aiAllowed) },
-                        label = { Text("KI") },
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Checkbox(checked = checked, onCheckedChange = null)
-            }
-        },
-    )
 }
 
 @Composable

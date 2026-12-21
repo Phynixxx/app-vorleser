@@ -68,23 +68,26 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 ## Festgelegtes Verhalten (nicht ohne Rückfrage ändern)
 - Vorgelesen werden nur angehakte Apps, Claude (`com.anthropic.claude`) ist standardmäßig angehakt
 - „Nur wenn Ton an ist“: still bei Lautlos, Vibration und während Anrufen (echter Anruf oder laufende Sprach-App, nicht schon bei hängendem Gesprächsmodus). „Bitte nicht stören“ bzw. Schlafenszeitmodus halten nicht auf (Entscheidung Yorrick), still ist sonst nur die Ruhezeit.
-- Standard ist ein Kurzhinweis. Bei Claude ohne „Inhalt mit vorlesen“ nur „Claude hat eine Rückfrage.“
-  oder „Hinweis von Claude.“, ohne Chattitel und ohne Inhalt. Der Inhalt kommt nur mit Schalter.
+- Standard ist ein Kurzhinweis. Bei Claude ohne „Inhalt mit vorlesen“ nur einer von vier festen Sätzen:
+  „Claude braucht deine Freigabe.“, „Claude hat eine Rückfrage.“, „Claude ist fertig.“ oder „Hinweis von Claude.“.
+  Ohne Chattitel, außer mit Schalter „Thema nennen“ (Standard aus, Entscheidung Yorrick). Der Inhalt kommt nur mit Schalter.
 - Native Optik: Material 3, keine Web-Optik. Standard ist die App-Farbe Terrakotta, Dynamic Color (Farben vom Hintergrundbild) per Schalter.
-- KI-Deutung: Bei Claude klar unterscheiden zwischen „Claude hat eine Rückfrage“ (nachschauen) und
-  „Hinweis von Claude“ (nur Info). Erinnerungen anderer Apps (z. B. Yazio, Wasser) als freundliche Erinnerung.
+- KI-Deutung: Bei Claude klar unterscheiden zwischen „Claude braucht deine Freigabe“ (wartet auf Erlaubnis),
+  „Claude hat eine Rückfrage“ (nachschauen), „Claude ist fertig“ (Aufgabe erledigt) und „Hinweis von Claude“ (nur Info).
+  Freigabe und Fertig gibt es nur bei Claude; bei anderen Apps werden sie Rückfrage und Hinweis. Erinnerungen anderer Apps (z. B. Yazio, Wasser) als freundliche Erinnerung.
   Ohne Internet, ohne Schlüssel oder bei Fehlern immer die einfache Ansage aus `Ansage.kt`.
 - Der Gemini-Schlüssel liegt nur in den SharedPreferences auf dem Handy, nie im Code oder Repo.
 - KI nur für Apps mit KI-Haken (Standard: nur Claude). Andere Apps gehen nie an Google, solange der Haken fehlt.
 - Reihenfolge der Deutung: feste Regeln, dann KI (falls für die App erlaubt, mit 24-Stunden-Zwischenspeicher),
   sonst die einfache Ansage. Regeln gelten nie für Chat-Nachrichten und nie für Claude.
 - Ruhezeiten (Von/Bis, Standard aus, 22:00 bis 07:00): in dieser Zeit wird nie vorgelesen.
-  Rückfragen und Erinnerungen werden gemerkt und nach dem Ende einmal zusammengefasst (Schalter, Standard an),
+  Rückfragen, Freigaben und Erinnerungen werden gemerkt und nach dem Ende einmal zusammengefasst (Schalter, Standard an),
   beim Ende oder spätestens beim nächsten Entsperren.
 - Sammelansage (Standard an): Benachrichtigungen innerhalb von 3 Sekunden ergeben eine gemeinsame Ansage,
-  Rückfragen werden zuerst genannt. Eine einzelne Benachrichtigung wird normal angesagt.
+  Freigaben und Rückfragen werden zuerst genannt. Eine einzelne Benachrichtigung wird normal angesagt.
 - Gemini Nano auf dem Gerät scheidet aus: Pixel 8 Pro nicht unterstützt, Hintergrundnutzung blockiert.
-- Gong vor der Ansage: Standard aus, vier selbst erzeugte Töne zur Auswahl.
+- Gong vor der Ansage: Standard aus, vier selbst erzeugte Töne zur Auswahl,
+  optional nur bei Rückfragen und Freigaben (Schalter, Standard aus).
 - Umdrehen stoppt die Ansage: Standard an, wirkt nur auf eine laufende Ansage, nie auf künftige.
 - Stimme: wählbare Sprach-Engine (z. B. SherpaTTS mit Piper-Stimme „thorsten“, kostenlos und offline) und Stimme.
 

@@ -40,6 +40,10 @@ class SettingsState(private val prefs: Prefs) {
     val gongTon: String get() = _gongTon
     private var _umdrehenStoppt by mutableStateOf(prefs.umdrehenStoppt)
     val umdrehenStoppt: Boolean get() = _umdrehenStoppt
+    private var _claudeThema by mutableStateOf(prefs.claudeThema)
+    val claudeThema: Boolean get() = _claudeThema
+    private var _gongNurWichtig by mutableStateOf(prefs.gongNurWichtig)
+    val gongNurWichtig: Boolean get() = _gongNurWichtig
     var voiceName by mutableStateOf(prefs.voiceName)
         private set
 
@@ -68,6 +72,8 @@ class SettingsState(private val prefs: Prefs) {
     fun setGongAn(on: Boolean) { _gongAn = on; prefs.gongAn = on }
     fun setGongTon(ton: String) { _gongTon = ton; prefs.gongTon = ton }
     fun setUmdrehenStoppt(on: Boolean) { _umdrehenStoppt = on; prefs.umdrehenStoppt = on }
+    fun setClaudeThema(on: Boolean) { _claudeThema = on; prefs.claudeThema = on }
+    fun setGongNurWichtig(on: Boolean) { _gongNurWichtig = on; prefs.gongNurWichtig = on }
     fun setQuietEnd(minutes: Int) { _quietEnd = minutes; prefs.quietEnd = minutes }
     fun setVoice(id: String) { voiceName = id; prefs.voiceName = id }
     fun commitRate() { prefs.speechRate = rate }

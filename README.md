@@ -6,12 +6,12 @@ Claude (`com.anthropic.claude`) ist standardmäßig ausgewählt.
 ## Funktionen
 - Haken pro App: welche Apps vorgelesen werden
 - „Nur wenn Ton an ist“: still bei Lautlos, Vibration und während Anrufen. „Bitte nicht stören“ bzw. Schlafenszeitmodus halten nicht auf, still ist sonst nur die Ruhezeit.
-- Kurzhinweis („Claude hat eine Rückfrage.“ oder „Hinweis von Claude.“) oder auf Wunsch mit Inhalt
+- Kurzhinweis („Claude braucht deine Freigabe.“, „Claude hat eine Rückfrage.“, „Claude ist fertig.“ oder „Hinweis von Claude.“, optional mit Thema) oder auf Wunsch mit Inhalt
 - KI-Deutung über die kostenlose Gemini API (eigener Schlüssel, wird nur auf dem Handy gespeichert)
 - KI nur für freigegebene Apps (Haken „KI“ in der App-Liste, Standard nur Claude)
 - Feste Regeln für Erinnerungen wie Wasser trinken, ganz ohne KI
 - Ruhezeiten mit Von/Bis
-- Zusammenfassung nach der Ruhezeit: Rückfragen und Erinnerungen werden gemerkt und einmal angesagt (beim Ende oder beim nächsten Entsperren)
+- Zusammenfassung nach der Ruhezeit: Freigaben, Rückfragen und Erinnerungen werden gemerkt und einmal angesagt (beim Ende oder beim nächsten Entsperren)
 - Mehrere Benachrichtigungen kurz hintereinander werden zu einer Ansage zusammengefasst
 - Wählbare Sprach-Engine, Stimme und Sprechtempo
 - Update-Knopf für neue Versionen aus den GitHub-Releases, mit Fortschrittsbalken

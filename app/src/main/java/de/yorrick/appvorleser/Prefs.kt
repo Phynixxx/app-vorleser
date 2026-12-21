@@ -81,7 +81,7 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_QUIET_END, 7 * 60)
         set(value) = sp.edit().putInt(KEY_QUIET_END, value).apply()
 
-    /** Nach der Ruhezeit einmal Rückfragen und Erinnerungen ansagen, die in der Ruhezeit kamen */
+    /** Nach der Ruhezeit einmal Freigaben, Rückfragen und Erinnerungen ansagen, die in der Ruhezeit kamen */
     var ruhezeitZusammenfassung: Boolean
         get() = sp.getBoolean(KEY_RUHEZEIT_ZUSAMMENFASSUNG, true)
         set(value) = sp.edit().putBoolean(KEY_RUHEZEIT_ZUSAMMENFASSUNG, value).apply()
@@ -105,6 +105,16 @@ class Prefs(context: Context) {
     var umdrehenStoppt: Boolean
         get() = sp.getBoolean(KEY_UMDREHEN, true)
         set(value) = sp.edit().putBoolean(KEY_UMDREHEN, value).apply()
+
+    /** Bei Claude ohne Inhalt ein kurzes Thema an die Einzelansage hängen */
+    var claudeThema: Boolean
+        get() = sp.getBoolean(KEY_CLAUDE_THEMA, false)
+        set(value) = sp.edit().putBoolean(KEY_CLAUDE_THEMA, value).apply()
+
+    /** Gong nur bei Rückfragen und Freigaben */
+    var gongNurWichtig: Boolean
+        get() = sp.getBoolean(KEY_GONG_NUR_WICHTIG, false)
+        set(value) = sp.edit().putBoolean(KEY_GONG_NUR_WICHTIG, value).apply()
 
     fun setPackageEnabled(pkg: String, on: Boolean) {
         packages = if (on) packages + pkg else packages - pkg
@@ -134,5 +144,7 @@ class Prefs(context: Context) {
         private const val KEY_GONG_AN = "gong_an"
         private const val KEY_GONG_TON = "gong_ton"
         private const val KEY_UMDREHEN = "umdrehen_stoppt"
+        private const val KEY_CLAUDE_THEMA = "claude_thema"
+        private const val KEY_GONG_NUR_WICHTIG = "gong_nur_wichtig"
     }
 }

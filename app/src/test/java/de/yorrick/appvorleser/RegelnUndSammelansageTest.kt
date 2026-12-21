@@ -117,7 +117,7 @@ class RegelnUndSammelansageTest {
             Sammelansage.Eintrag("Claude", KiDeutung.Art.RUECKFRAGE, "x"),
         )
         assertEquals(
-            "Drei neue Benachrichtigungen: eine Rückfrage von Claude, ein Hinweis von Claude und eine Erinnerung von YAZIO.",
+            "Drei neue Benachrichtigungen: eine Rückfrage von Claude, eine Erinnerung von YAZIO und ein Hinweis von Claude.",
             Sammelansage.build(eintraege),
         )
     }
@@ -133,6 +133,94 @@ class RegelnUndSammelansageTest {
                 "Claude fragt, ob die Migration laufen soll. Denk dran, etwas zu trinken.",
             Sammelansage.build(eintraege, mitInhalt = true),
         )
+    }
+
+    @Test
+    fun freigabeUndFertigWerdenGezaehltUndSortiert() {
+        val eintraege = listOf(
+            Sammelansage.Eintrag("Claude", KiDeutung.Art.HINWEIS, "x"),
+            Sammelansage.Eintrag("Claude", KiDeutung.Art.FERTIG, "x"),
+            Sammelansage.Eintrag("Claude", KiDeutung.Art.FERTIG, "x"),
+            Sammelansage.Eintrag("Claude", KiDeutung.Art.RUECKFRAGE, "x"),
+            Sammelansage.Eintrag("Claude", KiDeutung.Art.FREIGABE, "x"),
+            Sammelansage.Eintrag("Claude", KiDeutung.Art.FREIGABE, "x"),
+        )
+        assertEquals(
+            "Sechs neue Benachrichtigungen: zwei Freigaben von Claude, eine Rückfrage von Claude, " +
+                "zwei Fertigmeldungen von Claude und ein Hinweis von Claude.",
+            Sammelansage.build(eintraege),
+        )
+        assertEquals(
+            "Zwei neue Benachrichtigungen: eine Freigabe von Claude und eine Fertigmeldung von Claude.",
+            Sammelansage.build(eintraege.filter { it.art == KiDeutung.Art.FERTIG }.take(1) + eintraege[4]),
+        )
+    }
+
+    @Test
+    fun wichtigIstNurFreigabeUndRueckfrage() {
+        assertTrue(Sammelansage.istWichtig(KiDeutung.Art.FREIGABE))
+        assertTrue(Sammelansage.istWichtig(KiDeutung.Art.RUECKFRAGE))
+        assertFalse(Sammelansage.istWichtig(KiDeutung.Art.FERTIG))
+        assertFalse(Sammelansage.istWichtig(KiDeutung.Art.ERINNERUNG))
+    }
+
+    @Test
+    fun festeSaetzeFuerClaudeOhneInhalt() {
+        val c = Prefs.CLAUDE_PACKAGE
+        assertEquals("Claude braucht deine Freigabe.", Ansage.fromKi(c, KiDeutung.Art.FREIGABE, "x", false))
+        assertEquals("Claude hat eine Rückfrage.", Ansage.fromKi(c, KiDeutung.Art.RUECKFRAGE, "x", false))
+        assertEquals("Claude ist fertig.", Ansage.fromKi(c, KiDeutung.Art.FERTIG, "x", false))
+        assertEquals("Hinweis von Claude.", Ansage.fromKi(c, KiDeutung.Art.HINWEIS, "x", false))
+        assertEquals("Hinweis von Claude.", Ansage.fromKi(c, KiDeutung.Art.NACHRICHT, "x", false))
+        assertEquals("KI-Satz", Ansage.fromKi(c, KiDeutung.Art.FERTIG, "KI-Satz", true))
+    }
+
+    @Test
+    fun artFuerNormalisiertFreigabeUndFertig() {
+        val c = Prefs.CLAUDE_PACKAGE
+        assertEquals(KiDeutung.Art.FREIGABE, Ansage.artFuer(c, KiDeutung.Art.FREIGABE, false))
+        assertEquals(KiDeutung.Art.FERTIG, Ansage.artFuer(c, KiDeutung.Art.FERTIG, false))
+        assertEquals(KiDeutung.Art.HINWEIS, Ansage.artFuer(c, KiDeutung.Art.ERINNERUNG, false))
+        assertEquals(KiDeutung.Art.FREIGABE, Ansage.artFuer(c, KiDeutung.Art.FREIGABE, true))
+        assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.artFuer("com.whatsapp", KiDeutung.Art.FREIGABE, false))
+        assertEquals(KiDeutung.Art.HINWEIS, Ansage.artFuer("com.whatsapp", KiDeutung.Art.FERTIG, true))
+    }
+
+    @Test
+    fun artOhneKiBeiClaude() {
+        val c = Prefs.CLAUDE_PACKAGE
+        assertEquals(KiDeutung.Art.FREIGABE, Ansage.artOhneKi("Chat", "Claude needs your permission to run Bash", false, c))
+        assertEquals(KiDeutung.Art.FREIGABE, Ansage.artOhneKi("Chat", "Darf ich das ändern? Bitte freigeben.", false, c))
+        assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.artOhneKi("Chat", "Soll ich weitermachen?", false, c))
+        assertEquals(KiDeutung.Art.FERTIG, Ansage.artOhneKi("Chat", "Aufgabe erledigt.", false, c))
+        assertEquals(KiDeutung.Art.FERTIG, Ansage.artOhneKi("Chat", "Build finished", false, c))
+        assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.artOhneKi("Chat", "Fertig, soll ich pushen?", false, c))
+        assertEquals(KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Chat", "Neue Antwort.", false, c))
+        // Stichwort nur am Wortanfang
+        assertEquals(KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Chat", "Unfertig, überallow", false, c))
+        // andere Apps unverändert
+        assertEquals(KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Build", "Permission fertig", false, "com.example"))
+    }
+
+    @Test
+    fun claudeOhneInhaltFallbackSatzUndThema() {
+        assertEquals("Claude hat eine Rückfrage, Thema App-Vorleser.", Ansage.mitThema("Claude hat eine Rückfrage.", "App-Vorleser"))
+        assertEquals("Claude ist fertig.", Ansage.mitThema("Claude ist fertig.", null))
+        assertEquals("Claude ist fertig.", Ansage.mitThema("Claude ist fertig.", " "))
+    }
+
+    @Test
+    fun themaAusTitelKuerztUndBereinigt() {
+        assertEquals("App-Vorleser", Ansage.themaAusTitel("App-Vorleser", "Claude"))
+        assertEquals("eins zwei drei vier", Ansage.themaAusTitel("eins zwei drei vier fünf sechs", "Claude"))
+        assertEquals("Migration vorbereiten", Ansage.themaAusTitel("**Migration** _vorbereiten_", "Claude"))
+        assertEquals("Link", Ansage.themaAusTitel("https://example.com/x", "Claude"))
+        // höchstens 40 Zeichen, nur ganze Wörter
+        assertEquals("Donaudampfschifffahrt Gesellschaft", Ansage.themaAusTitel("Donaudampfschifffahrt Gesellschaft Kapitaenspatent Verwaltung", "Claude"))
+        assertEquals(40, Ansage.themaAusTitel("a".repeat(60), "Claude")?.length)
+        assertNull(Ansage.themaAusTitel("Claude", "Claude"))
+        assertNull(Ansage.themaAusTitel("  ", "Claude"))
+        assertNull(Ansage.themaAusTitel(null, "Claude"))
     }
 
     @Test

@@ -20,7 +20,7 @@ object Sammelansage {
             val key = eintrag.appName to eintrag.art
             gruppen[key] = (gruppen[key] ?: 0) + 1
         }
-        // Rückfragen zuerst, weil sie am wichtigsten sind
+        // Freigaben und Rückfragen zuerst, weil sie am wichtigsten sind (Reihenfolge des Enums)
         val teile = gruppen.entries
             .sortedBy { it.key.second.ordinal }
             .map { (key, anzahl) -> teil(key.second, anzahl, key.first) }
@@ -36,10 +36,10 @@ object Sammelansage {
 
     /**
      * Ansage nach der Ruhezeit, zum Beispiel „Während der Ruhezeit: eine Rückfrage von Claude und eine Erinnerung von YAZIO.“
-     * Es zählen nur Rückfragen und Erinnerungen, [Eintrag.ansage] wird nicht gebraucht. Ohne zählende Einträge null.
+     * Es zählen nur Freigaben, Rückfragen und Erinnerungen, [Eintrag.ansage] wird nicht gebraucht. Ohne zählende Einträge null.
      */
     fun ruhezeit(eintraege: List<Eintrag>): String? {
-        val zaehlend = eintraege.filter { it.art == KiDeutung.Art.RUECKFRAGE || it.art == KiDeutung.Art.ERINNERUNG }
+        val zaehlend = eintraege.filter { zaehltInRuhezeit(it.art) }
         if (zaehlend.isEmpty()) return null
         val gruppen = LinkedHashMap<Pair<String, KiDeutung.Art>, Int>()
         for (eintrag in zaehlend) {
@@ -53,9 +53,20 @@ object Sammelansage {
         return "Während der Ruhezeit: $satz${if (satz.last() in ".!?") "" else "."}"
     }
 
+    /** Wird in der Ruhezeit gemerkt und danach zusammengefasst */
+    fun zaehltInRuhezeit(art: KiDeutung.Art): Boolean = when (art) {
+        KiDeutung.Art.FREIGABE, KiDeutung.Art.RUECKFRAGE, KiDeutung.Art.ERINNERUNG -> true
+        KiDeutung.Art.NACHRICHT, KiDeutung.Art.FERTIG, KiDeutung.Art.HINWEIS -> false
+    }
+
+    /** Muss der Nutzer etwas tun? Dann gongt „Nur bei Rückfragen und Freigaben“. */
+    fun istWichtig(art: KiDeutung.Art): Boolean = art == KiDeutung.Art.FREIGABE || art == KiDeutung.Art.RUECKFRAGE
+
     private fun teil(art: KiDeutung.Art, anzahl: Int, app: String): String {
         val einzahl = anzahl == 1
         val wort = when (art) {
+            KiDeutung.Art.FREIGABE -> if (einzahl) "eine Freigabe" else "${zahl(anzahl)} Freigaben"
+            KiDeutung.Art.FERTIG -> if (einzahl) "eine Fertigmeldung" else "${zahl(anzahl)} Fertigmeldungen"
             KiDeutung.Art.RUECKFRAGE -> if (einzahl) "eine Rückfrage" else "${zahl(anzahl)} Rückfragen"
             KiDeutung.Art.HINWEIS -> if (einzahl) "ein Hinweis" else "${zahl(anzahl)} Hinweise"
             KiDeutung.Art.ERINNERUNG -> if (einzahl) "eine Erinnerung" else "${zahl(anzahl)} Erinnerungen"

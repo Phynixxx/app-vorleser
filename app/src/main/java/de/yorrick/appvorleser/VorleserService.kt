@@ -208,9 +208,11 @@ class VorleserService : NotificationListenerService() {
             isMessage = category == Notification.CATEGORY_MESSAGE || extras.containsKey(Notification.EXTRA_MESSAGES),
             isReminder = category == Notification.CATEGORY_REMINDER,
             readContent = prefs.readContent,
+            thema = prefs.claudeThema,
             aiKey = prefs.geminiKey.takeIf { prefs.aiEnabled && it.isNotBlank() && sbn.packageName in prefs.aiPackages },
         )
         val batchEnabled = prefs.batchEnabled
+        val gongNurWichtig = prefs.gongNurWichtig
 
         executor.execute {
             try {
@@ -227,7 +229,10 @@ class VorleserService : NotificationListenerService() {
                     batch.add(eintrag)
                     batchInfo.add(appName to info)
                 } else {
-                    speakOnMain(eintrag.ansage, listOf(appName to info), sammelansage = false)
+                    speakOnMain(
+                        eintrag.ansage, listOf(appName to info), sammelansage = false,
+                        mitGong = !gongNurWichtig || Sammelansage.istWichtig(eintrag.art),
+                    )
                 }
             } catch (t: Throwable) {
                 protokoll(appName, "Deutung fehlgeschlagen", t.javaClass.simpleName + ": " + (t.message ?: "").take(100))
@@ -257,6 +262,8 @@ class VorleserService : NotificationListenerService() {
         val isMessage: Boolean,
         val isReminder: Boolean,
         val readContent: Boolean,
+        /** „Thema nennen“: bei Claude ohne Inhalt in der Einzelansage */
+        val thema: Boolean,
         /** Gemini-Schlüssel, nur gesetzt, wenn die KI für diese App erlaubt ist */
         val aiKey: String?,
     )
@@ -278,8 +285,9 @@ class VorleserService : NotificationListenerService() {
                 null
             }
             if (result != null) {
-                val ansage = Ansage.fromKi(a.packageName, result.art, result.ansage, a.readContent)
-                return Sammelansage.Eintrag(a.appName, Ansage.artFuer(a.packageName, result.art, a.readContent), ansage)
+                val art = Ansage.artFuer(a.packageName, result.art, a.readContent)
+                val ansage = Ansage.fromKi(a.packageName, art, result.ansage, a.readContent)
+                return Sammelansage.Eintrag(a.appName, art, mitThema(a, ansage, result.thema))
             }
         }
         return einfacheAnsage(a)
@@ -287,12 +295,20 @@ class VorleserService : NotificationListenerService() {
 
     /** Ansage ohne Regeln und ohne KI */
     private fun einfacheAnsage(a: Auftrag): Sammelansage.Eintrag {
-        val ansage = Ansage.build(
-            a.appName, a.title, a.text, a.readContent,
-            hideTitle = Ansage.hideTitleFor(a.packageName, a.readContent),
-        )
-        val art = Ansage.artFuer(a.packageName, Ansage.artOhneKi(a.title, a.text, a.isMessage), a.readContent)
+        val art = Ansage.artFuer(a.packageName, Ansage.artOhneKi(a.title, a.text, a.isMessage, a.packageName), a.readContent)
+        val ansage = if (Ansage.hideTitleFor(a.packageName, a.readContent)) {
+            mitThema(a, Ansage.fromKi(a.packageName, art, "", false), null)
+        } else {
+            Ansage.build(a.appName, a.title, a.text, a.readContent)
+        }
         return Sammelansage.Eintrag(a.appName, art, ansage)
+    }
+
+    /** Hängt bei Claude ohne Inhalt und eingeschaltetem Schalter das Thema an (KI-Thema, sonst Titel). */
+    private fun mitThema(a: Auftrag, ansage: String, kiThema: String?): String {
+        if (!a.thema || !Ansage.hideTitleFor(a.packageName, a.readContent)) return ansage
+        val thema = Ansage.themaAusTitel(kiThema, a.appName) ?: Ansage.themaAusTitel(a.title, a.appName)
+        return Ansage.mitThema(ansage, thema)
     }
 
     /** Läuft auf dem Worker-Thread, nachdem alle Deutungen der Sammelphase fertig sind. */
@@ -300,16 +316,17 @@ class VorleserService : NotificationListenerService() {
         if (batch.isEmpty()) return
         val sentence = Sammelansage.build(batch.toList(), mitInhalt = prefs.readContent)
         val infos = batchInfo.toList()
+        val wichtig = batch.any { Sammelansage.istWichtig(it.art) }
         batch.clear()
         batchInfo.clear()
-        speakOnMain(sentence, infos, sammelansage = true)
+        speakOnMain(sentence, infos, sammelansage = true, mitGong = !prefs.gongNurWichtig || wichtig)
     }
 
     /**
      * Gesprochen wird erst einige Sekunden nach dem Eingang (Sammelphase, KI).
      * Deshalb wird direkt vor dem Sprechen noch einmal geprüft, ob es noch passt.
      */
-    private fun speakOnMain(sentence: String, infos: List<Pair<String, String>>, sammelansage: Boolean) {
+    private fun speakOnMain(sentence: String, infos: List<Pair<String, String>>, sammelansage: Boolean, mitGong: Boolean) {
         mainHandler.post {
             val grund = when {
                 !verbunden || worker == null -> "Dienst nicht verbunden"
@@ -322,12 +339,12 @@ class VorleserService : NotificationListenerService() {
             }
             var sp = speaker()
             var bereit = sp.isReady()
-            var ausgabe = sp.speak(sentence)
+            var ausgabe = sp.speak(sentence, mitGong = mitGong)
             if (ausgabe == Speaker.Ausgabe.FEHLER && sp.failed) {
                 // Genau ein zweiter Versuch mit neuem Speaker, keine Schleife
                 sp = speaker()
                 bereit = sp.isReady()
-                ausgabe = sp.speak(sentence)
+                ausgabe = sp.speak(sentence, mitGong = mitGong)
             }
             val am = getSystemService(AudioManager::class.java)
             val lautstaerke = am.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -346,10 +363,10 @@ class VorleserService : NotificationListenerService() {
         }
     }
 
-    /** Läuft auf dem Worker-Thread: Rückfragen und Erinnerungen der Ruhezeit merken, nie sprechen. */
+    /** Läuft auf dem Worker-Thread: Freigaben, Rückfragen und Erinnerungen der Ruhezeit merken, nie sprechen. */
     private fun ruhezeitMerken(eintrag: Sammelansage.Eintrag, appName: String, info: String, eingang: Long) {
         try {
-            if (eintrag.art == KiDeutung.Art.RUECKFRAGE || eintrag.art == KiDeutung.Art.ERINNERUNG) {
+            if (Sammelansage.zaehltInRuhezeit(eintrag.art)) {
                 Ruhezeitspeicher.hinzufuegen(this, Ruhezeitspeicher.Eintrag(eingang, appName, eintrag.art))
                 alarmStellen(eingang)
                 protokoll(appName, "Nicht gesprochen (Ruhezeit) · für Zusammenfassung gemerkt", info)
@@ -408,7 +425,7 @@ class VorleserService : NotificationListenerService() {
     }
 
     /**
-     * Haupt-Thread, bei Alarm und Entsperren: sagt die gemerkten Rückfragen und Erinnerungen einmal an.
+     * Haupt-Thread, bei Alarm und Entsperren: sagt die gemerkten Freigaben, Rückfragen und Erinnerungen einmal an.
      * Geht es gerade nicht, bleibt der Speicher und es wird beim nächsten Entsperren erneut versucht.
      */
     private fun ruhezeitZusammenfassung() {

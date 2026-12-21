@@ -202,8 +202,10 @@ fun KiScreen(
 
             SectionTitle("So klingt es")
             SettingsGroup {
+                row { shape -> ExampleRow(shape, "Claude wartet auf deine Erlaubnis", "„Claude braucht deine Freigabe.“") }
                 row { shape -> ExampleRow(shape, "Claude wartet auf dich", "„Claude hat eine Rückfrage.“") }
-                row { shape -> ExampleRow(shape, "Claude ist fertig oder informiert", "„Hinweis von Claude.“") }
+                row { shape -> ExampleRow(shape, "Claude hat die Aufgabe erledigt", "„Claude ist fertig.“") }
+                row { shape -> ExampleRow(shape, "Claude informiert", "„Hinweis von Claude.“") }
                 row { shape -> ExampleRow(shape, "Erinnerung, z. B. von YAZIO", "„Denk dran, etwas zu trinken.“") }
                 row { shape ->
                     RowContainer(shape) {

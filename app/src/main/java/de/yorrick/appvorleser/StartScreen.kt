@@ -218,7 +218,7 @@ fun StartScreen(
                         SwitchRow(
                             shape = shape,
                             title = "Zusammenfassung danach",
-                            subtitle = "Nach der Ruhezeit einmal Rückfragen und Erinnerungen ansagen",
+                            subtitle = "Nach der Ruhezeit einmal Freigaben, Rückfragen und Erinnerungen ansagen",
                             checked = settings.ruhezeitZusammenfassung,
                             onChange = settings::setRuhezeitZusammenfassung,
                         )
@@ -254,6 +254,17 @@ fun StartScreen(
                         checked = settings.readContent,
                         onChange = settings::setReadContent,
                     )
+                }
+                if (!settings.readContent) {
+                    row { shape ->
+                        SwitchRow(
+                            shape = shape,
+                            title = "Thema nennen",
+                            subtitle = "Bei Claude ein kurzes Stichwort zum Chat anhängen, z. B. „…, Thema App-Vorleser“",
+                            checked = settings.claudeThema,
+                            onChange = settings::setClaudeThema,
+                        )
+                    }
                 }
                 row { shape ->
                     ClickRow(
@@ -307,6 +318,15 @@ fun StartScreen(
                     )
                 }
                 if (settings.gongAn) {
+                    row { shape ->
+                        SwitchRow(
+                            shape = shape,
+                            title = "Nur bei Rückfragen und Freigaben",
+                            subtitle = "Gong nur, wenn du etwas tun musst",
+                            checked = settings.gongNurWichtig,
+                            onChange = settings::setGongNurWichtig,
+                        )
+                    }
                     row { shape ->
                         ClickRow(
                             shape = shape,

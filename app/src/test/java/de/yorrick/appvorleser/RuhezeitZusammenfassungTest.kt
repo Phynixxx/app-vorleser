@@ -31,6 +31,15 @@ class RuhezeitZusammenfassungTest {
     }
 
     @Test
+    fun freigabeZaehltFertigNicht() {
+        val satz = Sammelansage.ruhezeit(
+            listOf(e("Claude", KiDeutung.Art.RUECKFRAGE), e("Claude", KiDeutung.Art.FERTIG), e("Claude", KiDeutung.Art.FREIGABE)),
+        )
+        assertEquals("Während der Ruhezeit: eine Freigabe von Claude und eine Rückfrage von Claude.", satz)
+        assertNull(Sammelansage.ruhezeit(listOf(e("Claude", KiDeutung.Art.FERTIG))))
+    }
+
+    @Test
     fun zweiRueckfragenEinerApp() {
         val satz = Sammelansage.ruhezeit(listOf(e("Claude", KiDeutung.Art.RUECKFRAGE), e("Claude", KiDeutung.Art.RUECKFRAGE)))
         assertEquals("Während der Ruhezeit: zwei Rückfragen von Claude.", satz)

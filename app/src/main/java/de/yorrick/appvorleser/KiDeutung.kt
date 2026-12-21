@@ -18,14 +18,17 @@ object KiDeutung {
     /** Kostenlose Modelle in Reihenfolge; das zweite springt ein, wenn das erste nicht verfügbar ist. */
     private val MODELS = listOf("gemini-3.1-flash-lite", "gemini-3.5-flash")
 
+    /** Die Reihenfolge ist die Reihenfolge in der Sammelansage. */
     enum class Art(val label: String) {
+        FREIGABE("Freigabe"),
         RUECKFRAGE("Rückfrage"),
-        HINWEIS("Hinweis"),
         ERINNERUNG("Erinnerung"),
         NACHRICHT("Nachricht"),
+        FERTIG("Fertigmeldung"),
+        HINWEIS("Hinweis"),
     }
 
-    data class Ergebnis(val art: Art, val ansage: String, val modell: String)
+    data class Ergebnis(val art: Art, val ansage: String, val modell: String, val thema: String = "")
 
     private class ModelUnavailable(message: String) : IOException(message)
 
@@ -35,16 +38,27 @@ object KiDeutung {
         kein Markdown, keine Emojis, keine Links, kein Code, keine Anführungszeichen.
 
         Ordne die Benachrichtigung einer Art zu:
-        - RUECKFRAGE: Jemand wartet auf eine Antwort, Entscheidung oder Freigabe. Der Nutzer sollte nachschauen.
-        - HINWEIS: Reine Information, zum Beispiel eine Aufgabe ist fertig oder ein Status hat sich geändert. Nichts zu tun.
+        - FREIGABE: Nur für Claude. Claude wartet auf die Erlaubnis oder Zustimmung des Nutzers für eine Aktion
+          (Werkzeug, Befehl, Datei ändern, Zugriff, Allow, Erlauben, Approve, Genehmigen) und kann ohne sie nicht weiter.
+        - RUECKFRAGE: Jemand wartet auf eine Antwort oder Entscheidung. Der Nutzer sollte nachschauen.
+        - FERTIG: Nur für Claude. Claude hat eine Aufgabe abgeschlossen oder eine Antwort fertig.
+        - HINWEIS: Reine Information, zum Beispiel ein Status hat sich geändert. Nichts zu tun.
         - ERINNERUNG: Die App erinnert an etwas, das der Nutzer tun soll, zum Beispiel Wasser trinken.
           Formuliere es als freundliche Erinnerung, zum Beispiel: Denk dran, etwas zu trinken.
         - NACHRICHT: Eine persönliche Nachricht von einer Person.
 
-        Claude ist ein KI-Assistent. Stellt Claude eine Frage, wartet auf eine Entscheidung oder Freigabe
-        oder kann ohne den Nutzer nicht weitermachen, ist es RUECKFRAGE: Beginne mit „Claude hat eine Rückfrage“
-        und nenne kurz das Thema. Hat Claude etwas erledigt oder informiert nur, ist es HINWEIS:
-        Beginne mit „Hinweis von Claude“ und nenne kurz das Thema.
+        Claude ist ein KI-Assistent. Wartet Claude auf eine Erlaubnis für eine Aktion, ist es FREIGABE:
+        Beginne mit „Claude braucht deine Freigabe“ und nenne kurz das Thema.
+        Stellt Claude eine Frage oder wartet auf eine Entscheidung, ist es RUECKFRAGE:
+        Beginne mit „Claude hat eine Rückfrage“ und nenne kurz das Thema.
+        Hat Claude eine Aufgabe abgeschlossen oder eine Antwort fertig, ist es FERTIG:
+        Beginne mit „Claude ist fertig“ und nenne kurz das Thema.
+        Informiert Claude nur anders, ist es HINWEIS: Beginne mit „Hinweis von Claude“ und nenne kurz das Thema.
+        Bei anderen Apps als Claude nie FREIGABE oder FERTIG verwenden.
+
+        Fülle außerdem das Feld thema: ein bis vier Wörter, ein Stichwort aus Titel oder Text, zum Beispiel der
+        Name des Projekts oder Chats. Keine persönlichen Details wie Namen von Personen, Adressen oder Zahlen.
+        Ist das Thema unklar, lass thema leer.
 
         Bei „Inhalt mitlesen: nein“ höchstens 10 Wörter, nur die Art und höchstens ein Stichwort, keine Inhalte.
         Bei „Inhalt mitlesen: ja“ darfst du den Kern in einem zweiten kurzen Satz zusammenfassen, insgesamt höchstens 35 Wörter.
@@ -83,7 +97,8 @@ object KiDeutung {
                 "properties",
                 JSONObject()
                     .put("art", JSONObject().put("type", "STRING").put("enum", JSONArray(Art.entries.map { it.name })))
-                    .put("ansage", JSONObject().put("type", "STRING")),
+                    .put("ansage", JSONObject().put("type", "STRING"))
+                    .put("thema", JSONObject().put("type", "STRING")),
             )
             .put("required", JSONArray(listOf("art", "ansage")))
 
@@ -140,7 +155,7 @@ object KiDeutung {
             val art = runCatching { Art.valueOf(result.getString("art")) }.getOrDefault(Art.HINWEIS)
             val ansage = result.optString("ansage").trim()
             if (ansage.isEmpty()) throw IOException("Leere Antwort von Gemini")
-            return Ergebnis(art, ansage, model)
+            return Ergebnis(art, ansage, model, result.optString("thema").trim())
         } finally {
             conn.disconnect()
         }

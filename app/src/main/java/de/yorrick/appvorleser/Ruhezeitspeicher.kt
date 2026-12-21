@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Dauerhafter Speicher für Rückfragen und Erinnerungen, die in der Ruhezeit kamen (nur App-Name, Art, Zeit, nie Text).
+ * Dauerhafter Speicher für Freigaben, Rückfragen und Erinnerungen, die in der Ruhezeit kamen (nur App-Name, Art, Zeit, nie Text).
  * Eigene SharedPreferences, älteste zuerst, höchstens [MAX] Einträge.
  */
 object Ruhezeitspeicher {

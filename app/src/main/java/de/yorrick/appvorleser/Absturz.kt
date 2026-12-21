@@ -49,11 +49,11 @@ object Absturz {
             val letztes = prefs.getLong(KEY_LETZTES_ENDE, 0L)
             val alle = context.getSystemService(ActivityManager::class.java)
                 .getHistoricalProcessExitReasons(context.packageName, 0, 5)
-                .sortedByDescending { it.timestamp }
-            val neu = if (letztes == 0L) alle.take(1) else alle.filter { it.timestamp > letztes }
+                .sortedBy { it.timestamp }
+            // Älteste zuerst, damit das jüngste Ende oben im Verlauf steht. Beim ersten Lauf alle (höchstens 5).
+            val neu = alle.filter { it.timestamp > letztes }
             if (neu.isEmpty()) return
-            // Älteste zuerst, damit das jüngste Ende oben im Verlauf steht
-            neu.reversed().forEach {
+            neu.forEach {
                 val zeit = SimpleDateFormat("dd.MM. HH:mm:ss", Locale.GERMANY).format(Date(it.timestamp))
                 Verlauf.hinzufuegen(
                     context,
@@ -83,9 +83,11 @@ object Absturz {
         ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "Berechtigung geändert"
         ApplicationExitInfo.REASON_OTHER -> "Sonstiges"
         ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Start fehlgeschlagen"
-        // Konstanten erst ab API 34, daher als Zahl (REASON_PACKAGE_UPDATED = 16, REASON_FREEZER = 14)
-        16 -> if (Build.VERSION.SDK_INT >= 34) "App aktualisiert" else "Grund 16"
-        14 -> if (Build.VERSION.SDK_INT >= 34) "Eingefroren" else "Grund 14"
+        // Als Zahl: REASON_UNKNOWN, REASON_FREEZER (API 34), REASON_PACKAGE_STATE_CHANGE, REASON_PACKAGE_UPDATED (API 34)
+        0 -> "Unbekannt"
+        14 -> "Eingefroren"
+        15 -> "Paketstatus geändert"
+        16 -> "App aktualisiert"
         else -> "Grund $reason"
     }
 }

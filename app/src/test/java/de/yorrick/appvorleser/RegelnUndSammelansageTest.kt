@@ -50,10 +50,13 @@ class RegelnUndSammelansageTest {
     }
 
     @Test
-    fun reglenMusterEnthaltenKeinInlineFlagU() {
+    fun keinQuelltextEnthaeltInlineFlagU() {
         // ICU auf Android kennt (?U) nicht, die JVM schon: nur der Quelltext verrät es in den Unit-Tests
-        val quelle = java.io.File("src/main/java/de/yorrick/appvorleser/Regeln.kt").readText()
-        assertFalse(quelle.contains("(?U)"))
+        val muster = Regex("""\(\?[A-Za-z-]*U""")
+        val treffer = java.io.File("src/main/java").walkTopDown()
+            .filter { it.extension == "kt" && muster.containsMatchIn(it.readText()) }
+            .map { it.name }.toList()
+        assertTrue("Inline-Flag U in $treffer", treffer.isEmpty())
     }
 
     // Ruhezeit

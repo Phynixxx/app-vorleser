@@ -218,6 +218,7 @@ class VorleserService : NotificationListenerService() {
                 val eintrag = try {
                     deute(auftrag)
                 } catch (e: Throwable) {
+                    protokoll(appName, "Deutung fehlgeschlagen, einfache Ansage", e.javaClass.simpleName)
                     einfacheAnsage(auftrag)
                 }
                 if (sammelnInRuhezeit) {
@@ -507,6 +508,8 @@ class VorleserService : NotificationListenerService() {
         val am = getSystemService(AudioManager::class.java)
         when (am.mode) {
             AudioManager.MODE_IN_CALL, AudioManager.MODE_RINGTONE -> "Anruf"
+            // MODE_CALL_SCREENING (API 30), MODE_CALL_REDIRECT und MODE_COMMUNICATION_REDIRECT (beide API 33), als Zahl
+            4, 5, 6 -> "Anruf"
             AudioManager.MODE_IN_COMMUNICATION -> {
                 val wiedergabe = am.activePlaybackConfigurations.any {
                     it.audioAttributes.usage == AudioAttributes.USAGE_VOICE_COMMUNICATION
@@ -514,7 +517,11 @@ class VorleserService : NotificationListenerService() {
                 val aufnahme = am.activeRecordingConfigurations.any {
                     it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION
                 }
-                if (wiedergabe || aufnahme) "Sprach-App" else null
+                when {
+                    wiedergabe -> "Sprach-App (Wiedergabe)"
+                    aufnahme -> "Sprach-App (Aufnahme)"
+                    else -> null
+                }
             }
             else -> null
         }

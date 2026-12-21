@@ -14,7 +14,7 @@ import org.json.JSONObject
  */
 object Verlauf {
     const val MAX = 30
-    private const val DATEI = "verlauf"
+    const val DATEI = "verlauf"
     private const val KEY = "eintraege"
 
     /** Gleiche App und gleiches Ergebnis innerhalb dieser Zeit werden zu einem Eintrag zusammengefasst. */
@@ -59,6 +59,11 @@ object Verlauf {
         _version.update { it + 1 }
     }
 
+    /** Wie [hinzufuegen], aber synchron gespeichert (commit), für den Absturz-Handler kurz vor dem Prozessende. */
+    fun hinzufuegenSofort(context: Context, eintrag: Eintrag) {
+        synchronized(lock) { schreiben(context, mitNeuem(lesen(context), eintrag), sofort = true) }
+    }
+
     fun leeren(context: Context) {
         synchronized(lock) { schreiben(context, emptyList()) }
         _version.update { it + 1 }
@@ -78,7 +83,7 @@ object Verlauf {
         }
     }
 
-    private fun schreiben(context: Context, eintraege: List<Eintrag>) {
+    private fun schreiben(context: Context, eintraege: List<Eintrag>, sofort: Boolean = false) {
         val array = JSONArray()
         eintraege.forEach {
             array.put(
@@ -90,7 +95,8 @@ object Verlauf {
                     .put("anzahl", it.anzahl)
             )
         }
-        context.applicationContext.getSharedPreferences(DATEI, Context.MODE_PRIVATE)
-            .edit().putString(KEY, array.toString()).apply()
+        val editor = context.applicationContext.getSharedPreferences(DATEI, Context.MODE_PRIVATE)
+            .edit().putString(KEY, array.toString())
+        if (sofort) editor.commit() else editor.apply()
     }
 }

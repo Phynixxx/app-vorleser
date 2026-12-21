@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Absturz.installieren(this)
         prefs = Prefs(this)
         testSpeaker = createSpeaker()
         // War der Prozess beendet, während der Nutzer die Erlaubnis erteilt hat, hier weitermachen

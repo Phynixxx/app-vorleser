@@ -7,7 +7,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -59,6 +61,7 @@ class VorleserService : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        Absturz.installieren(this)
         prefs = Prefs(this)
         worker = Executors.newSingleThreadExecutor()
     }
@@ -67,6 +70,7 @@ class VorleserService : NotificationListenerService() {
         super.onListenerConnected()
         _verbunden.value = true
         protokoll("Vorleser", "Dienst verbunden", "")
+        Absturz.beendigungenProtokollieren(this)
         speaker()
         instanz = WeakReference(this)
         entsperrenAnmelden()
@@ -153,6 +157,8 @@ class VorleserService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName == packageName) return
         if (sbn.packageName !in prefs.packages) return
+        // Eingang festgehalten: stürzt es unterwegs ab, steht der Absturz-Eintrag im Verlauf
+        val eingang = System.currentTimeMillis()
 
         val n = sbn.notification ?: return
         val appName = appLabel(sbn.packageName)
@@ -454,7 +460,7 @@ class VorleserService : NotificationListenerService() {
             val am = getSystemService(AudioManager::class.java)
             if (am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return "Ton aus (Lautlos/Vibration)"
         }
-        if (isInCall()) return "Telefonat"
+        telefonatArt()?.let { return "Telefonat: $it" }
         return null
     }
 
@@ -474,7 +480,7 @@ class VorleserService : NotificationListenerService() {
         return "Kategorie ${n.category ?: "keine"} · laufend ${jaNein(sbn.isOngoing)} · " +
             "einmalig ${jaNein(n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)} · " +
             "Gruppen-Zusammenfassung ${jaNein(n.flags and Notification.FLAG_GROUP_SUMMARY != 0)} · " +
-            "passiert Nicht-stören-Filter: $filter"
+            "passiert Nicht-stören-Filter: $filter · Audio-Modus ${audioModus()}"
     }
 
     private fun isQuietTime(): Boolean {
@@ -483,9 +489,39 @@ class VorleserService : NotificationListenerService() {
         return Ruhezeit.aktiv(now.hour * 60 + now.minute, prefs.quietStart, prefs.quietEnd)
     }
 
-    private fun isInCall(): Boolean {
-        val mode = getSystemService(AudioManager::class.java).mode
-        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
+    /**
+     * „Anruf“ bei echtem Anruf oder Klingeln, „Sprach-App“ bei Gesprächsmodus mit laufender Sprachkommunikation,
+     * sonst null. Der Gesprächsmodus allein reicht nicht, manche Apps lassen ihn hängen. Bei Fehlern null.
+     */
+    private fun telefonatArt(): String? = try {
+        val am = getSystemService(AudioManager::class.java)
+        when (am.mode) {
+            AudioManager.MODE_IN_CALL, AudioManager.MODE_RINGTONE -> "Anruf"
+            AudioManager.MODE_IN_COMMUNICATION -> {
+                val wiedergabe = am.activePlaybackConfigurations.any {
+                    it.audioAttributes.usage == AudioAttributes.USAGE_VOICE_COMMUNICATION
+                }
+                val aufnahme = am.activeRecordingConfigurations.any {
+                    it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION
+                }
+                if (wiedergabe || aufnahme) "Sprach-App" else null
+            }
+            else -> null
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun audioModus(): String = try {
+        when (val mode = getSystemService(AudioManager::class.java).mode) {
+            AudioManager.MODE_NORMAL -> "NORMAL"
+            AudioManager.MODE_IN_CALL -> "IN_CALL"
+            AudioManager.MODE_IN_COMMUNICATION -> "IN_COMMUNICATION"
+            AudioManager.MODE_RINGTONE -> "RINGTONE"
+            else -> mode.toString()
+        }
+    } catch (e: Exception) {
+        "unbekannt"
     }
 
     private fun appLabel(pkg: String): String = try {

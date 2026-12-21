@@ -185,7 +185,7 @@ class VorleserService : NotificationListenerService() {
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()
         if (title.isNullOrBlank() && text.isNullOrBlank()) return protokoll(appName, "Ohne Text", info)
 
-        val now = System.currentTimeMillis()
+        val now = eingang
         prune(recentContent, now, CONTENT_WINDOW_MS)
         prune(recentKeys, now, KEY_WINDOW_MS)
 
@@ -213,26 +213,36 @@ class VorleserService : NotificationListenerService() {
         val batchEnabled = prefs.batchEnabled
 
         executor.execute {
-            // Eine ungefangene Exception würde hier den ganzen Prozess beenden, daher immer mit Ersatzansage
-            val eintrag = try {
-                deute(auftrag)
-            } catch (e: Exception) {
-                einfacheAnsage(auftrag)
-            }
-            if (sammelnInRuhezeit) {
-                ruhezeitMerken(eintrag, appName, info, now)
-            } else if (batchEnabled) {
-                batch.add(eintrag)
-                batchInfo.add(appName to info)
-            } else {
-                speakOnMain(eintrag.ansage, listOf(appName to info), sammelansage = false)
+            try {
+                // Auch ein Error (z. B. ExceptionInInitializerError) darf nicht den Prozess beenden, daher immer mit Ersatzansage
+                val eintrag = try {
+                    deute(auftrag)
+                } catch (e: Throwable) {
+                    einfacheAnsage(auftrag)
+                }
+                if (sammelnInRuhezeit) {
+                    ruhezeitMerken(eintrag, appName, info, now)
+                } else if (batchEnabled) {
+                    batch.add(eintrag)
+                    batchInfo.add(appName to info)
+                } else {
+                    speakOnMain(eintrag.ansage, listOf(appName to info), sammelansage = false)
+                }
+            } catch (t: Throwable) {
+                protokoll(appName, "Deutung fehlgeschlagen", t.javaClass.simpleName + ": " + (t.message ?: "").take(100))
             }
         }
         if (batchEnabled && !sammelnInRuhezeit && !batchScheduled) {
             batchScheduled = true
             mainHandler.postDelayed({
                 batchScheduled = false
-                worker?.execute { flushBatch() }
+                worker?.execute {
+                    try {
+                        flushBatch()
+                    } catch (t: Throwable) {
+                        protokoll("Vorleser", "Deutung fehlgeschlagen", t.javaClass.simpleName + ": " + (t.message ?: "").take(100))
+                    }
+                }
             }, BATCH_WINDOW_MS)
         }
     }

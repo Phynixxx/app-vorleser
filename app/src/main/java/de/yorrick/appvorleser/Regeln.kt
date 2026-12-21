@@ -10,7 +10,7 @@ object Regeln {
 
     private class Regel(stichwoerter: List<String>, val treffer: Treffer) {
         /** Stichwort nur am Wortanfang, damit „Hochwasser“ keine Trink-Erinnerung auslöst */
-        val muster = Regex("(?U)\\b(" + stichwoerter.joinToString("|") { Regex.escape(it) } + ")", RegexOption.IGNORE_CASE)
+        val muster = Regex("(?<![\\p{L}\\p{N}_])(" + stichwoerter.joinToString("|") { Regex.escape(it) } + ")", RegexOption.IGNORE_CASE)
     }
 
     private val REGELN = listOf(

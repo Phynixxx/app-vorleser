@@ -49,6 +49,13 @@ class RegelnUndSammelansageTest {
         )
     }
 
+    @Test
+    fun reglenMusterEnthaltenKeinInlineFlagU() {
+        // ICU auf Android kennt (?U) nicht, die JVM schon: nur der Quelltext verrät es in den Unit-Tests
+        val quelle = java.io.File("src/main/java/de/yorrick/appvorleser/Regeln.kt").readText()
+        assertFalse(quelle.contains("(?U)"))
+    }
+
     // Ruhezeit
 
     @Test

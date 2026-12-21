@@ -212,7 +212,6 @@ class VorleserService : NotificationListenerService() {
             aiKey = prefs.geminiKey.takeIf { prefs.aiEnabled && it.isNotBlank() && sbn.packageName in prefs.aiPackages },
         )
         val batchEnabled = prefs.batchEnabled
-        val gongNurWichtig = prefs.gongNurWichtig
 
         executor.execute {
             try {
@@ -229,10 +228,7 @@ class VorleserService : NotificationListenerService() {
                     batch.add(eintrag)
                     batchInfo.add(appName to info)
                 } else {
-                    speakOnMain(
-                        eintrag.ansage, listOf(appName to info), sammelansage = false,
-                        mitGong = !gongNurWichtig || Sammelansage.istWichtig(eintrag.art),
-                    )
+                    speakOnMain(eintrag.ansage, listOf(appName to info), sammelansage = false, arten = listOf(eintrag.art))
                 }
             } catch (t: Throwable) {
                 protokoll(appName, "Deutung fehlgeschlagen", t.javaClass.simpleName + ": " + (t.message ?: "").take(100))
@@ -287,7 +283,8 @@ class VorleserService : NotificationListenerService() {
             if (result != null) {
                 val art = Ansage.artFuer(a.packageName, result.art, a.readContent)
                 val ansage = Ansage.fromKi(a.packageName, art, result.ansage, a.readContent)
-                return Sammelansage.Eintrag(a.appName, art, mitThema(a, ansage, result.thema))
+                val thema = Ansage.thema(a.packageName, a.readContent, a.thema, true, result.thema, a.title, a.appName)
+                return Sammelansage.Eintrag(a.appName, art, Ansage.mitThema(ansage, thema))
             }
         }
         return einfacheAnsage(a)
@@ -297,18 +294,12 @@ class VorleserService : NotificationListenerService() {
     private fun einfacheAnsage(a: Auftrag): Sammelansage.Eintrag {
         val art = Ansage.artFuer(a.packageName, Ansage.artOhneKi(a.title, a.text, a.isMessage, a.packageName), a.readContent)
         val ansage = if (Ansage.hideTitleFor(a.packageName, a.readContent)) {
-            mitThema(a, Ansage.fromKi(a.packageName, art, "", false), null)
+            val thema = Ansage.thema(a.packageName, a.readContent, a.thema, false, null, a.title, a.appName)
+            Ansage.mitThema(Ansage.fromKi(a.packageName, art, "", false), thema)
         } else {
-            Ansage.build(a.appName, a.title, a.text, a.readContent)
+            Ansage.build(a.appName, a.title, a.text, a.readContent, art = art)
         }
         return Sammelansage.Eintrag(a.appName, art, ansage)
-    }
-
-    /** Hängt bei Claude ohne Inhalt und eingeschaltetem Schalter das Thema an (KI-Thema, sonst Titel). */
-    private fun mitThema(a: Auftrag, ansage: String, kiThema: String?): String {
-        if (!a.thema || !Ansage.hideTitleFor(a.packageName, a.readContent)) return ansage
-        val thema = Ansage.themaAusTitel(kiThema, a.appName) ?: Ansage.themaAusTitel(a.title, a.appName)
-        return Ansage.mitThema(ansage, thema)
     }
 
     /** Läuft auf dem Worker-Thread, nachdem alle Deutungen der Sammelphase fertig sind. */
@@ -316,17 +307,17 @@ class VorleserService : NotificationListenerService() {
         if (batch.isEmpty()) return
         val sentence = Sammelansage.build(batch.toList(), mitInhalt = prefs.readContent)
         val infos = batchInfo.toList()
-        val wichtig = batch.any { Sammelansage.istWichtig(it.art) }
+        val arten = batch.map { it.art }
         batch.clear()
         batchInfo.clear()
-        speakOnMain(sentence, infos, sammelansage = true, mitGong = !prefs.gongNurWichtig || wichtig)
+        speakOnMain(sentence, infos, sammelansage = true, arten = arten)
     }
 
     /**
      * Gesprochen wird erst einige Sekunden nach dem Eingang (Sammelphase, KI).
      * Deshalb wird direkt vor dem Sprechen noch einmal geprüft, ob es noch passt.
      */
-    private fun speakOnMain(sentence: String, infos: List<Pair<String, String>>, sammelansage: Boolean, mitGong: Boolean) {
+    private fun speakOnMain(sentence: String, infos: List<Pair<String, String>>, sammelansage: Boolean, arten: List<KiDeutung.Art>) {
         mainHandler.post {
             val grund = when {
                 !verbunden || worker == null -> "Dienst nicht verbunden"
@@ -337,6 +328,7 @@ class VorleserService : NotificationListenerService() {
                 infos.forEach { (app, info) -> protokoll(app, "Nicht gesprochen ($grund)", info) }
                 return@post
             }
+            val mitGong = Sammelansage.mitGong(prefs.gongNurWichtig, arten)
             var sp = speaker()
             var bereit = sp.isReady()
             var ausgabe = sp.speak(sentence, mitGong = mitGong)
@@ -458,11 +450,12 @@ class VorleserService : NotificationListenerService() {
                 return
             }
             var sp = speaker()
-            var ausgabe = sp.speak(satz)
+            val mitGong = Sammelansage.mitGong(prefs.gongNurWichtig, frisch.map { it.art })
+            var ausgabe = sp.speak(satz, mitGong = mitGong)
             if (ausgabe == Speaker.Ausgabe.FEHLER && sp.failed) {
                 // Genau ein zweiter Versuch mit neuem Speaker, keine Schleife
                 sp = speaker()
-                ausgabe = sp.speak(satz)
+                ausgabe = sp.speak(satz, mitGong = mitGong)
             }
             if (ausgabe == Speaker.Ausgabe.FEHLER) {
                 protokoll("Vorleser", "Zusammenfassung der Ruhezeit: Sprachausgabe-Fehler", "")

@@ -59,6 +59,10 @@ object Sammelansage {
         KiDeutung.Art.NACHRICHT, KiDeutung.Art.FERTIG, KiDeutung.Art.HINWEIS -> false
     }
 
+    /** Soll gongen: Schalter „nur bei Rückfragen und Freigaben“ aus, oder mindestens eine Art ist wichtig. */
+    fun mitGong(gongNurWichtig: Boolean, arten: List<KiDeutung.Art>): Boolean =
+        !gongNurWichtig || arten.any { istWichtig(it) }
+
     /** Muss der Nutzer etwas tun? Dann gongt „Nur bei Rückfragen und Freigaben“. */
     fun istWichtig(art: KiDeutung.Art): Boolean = art == KiDeutung.Art.FREIGABE || art == KiDeutung.Art.RUECKFRAGE
 

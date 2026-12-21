@@ -16,12 +16,18 @@ object Ansage {
         text: String?,
         readContent: Boolean,
         hideTitle: Boolean = false,
+        art: KiDeutung.Art? = null,
     ): String {
         val cleanTitle = clean(title)
         val cleanText = clean(text)
 
         val isQuestion = isQuestion(cleanTitle, cleanText)
-        val hint = if (isQuestion) "$appName hat eine Rückfrage" else "Neue Nachricht von $appName"
+        val hint = when {
+            art == KiDeutung.Art.FREIGABE -> "$appName braucht deine Freigabe"
+            art == KiDeutung.Art.FERTIG -> "$appName ist fertig"
+            isQuestion -> "$appName hat eine Rückfrage"
+            else -> "Neue Nachricht von $appName"
+        }
 
         val sb = StringBuilder(hint)
         if (!hideTitle && cleanTitle.isNotEmpty() && !cleanTitle.equals(appName, ignoreCase = true)) {
@@ -75,12 +81,31 @@ object Ansage {
         if (thema.isNullOrBlank()) satz else satz.removeSuffix(".") + ", Thema " + thema + "."
 
     /**
-     * Thema aus dem Benachrichtigungstitel: bereinigt, höchstens 4 Wörter und 40 Zeichen.
-     * Null, wenn der Titel leer oder nur der App-Name ist.
+     * Entscheidet, ob und welches Thema an die Einzelansage kommt. Nur bei Claude ohne Inhalt und mit Schalter.
+     * Hat die KI geantwortet, zählt nur ihr Thema (leer = kein Thema, kein Rückfall auf den Titel, wegen des Datenschutzes).
+     * Der Titel ist nur der Ersatz, wenn die KI nicht benutzt wurde.
+     */
+    fun thema(
+        packageName: String,
+        readContent: Boolean,
+        themaSchalter: Boolean,
+        kiBenutzt: Boolean,
+        kiThema: String?,
+        titel: String?,
+        appName: String,
+    ): String? {
+        if (!themaSchalter || !hideTitleFor(packageName, readContent)) return null
+        return themaAusTitel(if (kiBenutzt) kiThema else titel, appName)
+    }
+
+    /**
+     * Thema aus einem Text: bereinigt, höchstens 4 Wörter und 40 Zeichen.
+     * Null, wenn er leer, nur der App-Name oder nur ein Link ist.
      */
     fun themaAusTitel(title: String?, appName: String): String? {
         val sauber = clean(title)
         if (sauber.isEmpty() || sauber.equals(appName, ignoreCase = true)) return null
+        if (sauber.split(' ').all { it == "Link" }) return null
         val woerter = sauber.split(' ').take(MAX_THEMA_WOERTER)
         var thema = ""
         for (wort in woerter) {
@@ -102,11 +127,11 @@ object Ansage {
         val cleanTitle = clean(title)
         val cleanText = clean(text)
         if (packageName == Prefs.CLAUDE_PACKAGE) {
-            val inhalt = "$cleanTitle $cleanText"
+            // Stichwörter nur im Text, der Chattitel heißt oft „Freigabe-Logik“ o. Ä.
             return when {
-                FREIGABE_MUSTER.containsMatchIn(inhalt) -> KiDeutung.Art.FREIGABE
+                FREIGABE_MUSTER.containsMatchIn(cleanText) -> KiDeutung.Art.FREIGABE
                 isQuestion(cleanTitle, cleanText) -> KiDeutung.Art.RUECKFRAGE
-                FERTIG_MUSTER.containsMatchIn(inhalt) -> KiDeutung.Art.FERTIG
+                istFertig(cleanText) -> KiDeutung.Art.FERTIG
                 else -> KiDeutung.Art.HINWEIS
             }
         }
@@ -117,18 +142,29 @@ object Ansage {
         }
     }
 
-    /** Stichwörter nur am Wortanfang, wie in Regeln.kt, ohne Inline-Flags (ICU) */
-    private fun wortanfang(woerter: List<String>) = Regex(
-        "(?<![\\p{L}\\p{N}_])(" + woerter.joinToString("|") { Regex.escape(it) } + ")",
+    private const val VOR = "(?<![\\p{L}\\p{N}_])"
+    private const val NACH = "(?![\\p{L}\\p{N}_])"
+
+    /** Deutsche Wortstämme am Wortanfang, englische nur als ganzes Wort. Ohne Inline-Flags (ICU). */
+    private val FREIGABE_MUSTER = Regex(
+        "$VOR(?:freigab|freigeb|erlaub|genehmig|zustimm|berechtig|(?:allow|approve|approval|permission)$NACH)",
         RegexOption.IGNORE_CASE,
     )
+    private val FERTIG_MUSTER = Regex(
+        "$VOR(?:fertig|erledigt|abgeschlossen|done|finished|completed|complete)$NACH",
+        RegexOption.IGNORE_CASE,
+    )
+    private val WORT = Regex("[\\p{L}']+")
+    private val VERNEINUNG = setOf("nicht", "kein", "not", "isn't")
 
-    private val FREIGABE_MUSTER = wortanfang(
-        listOf("Freigabe", "freigeben", "Erlaubnis", "erlauben", "zustimmen", "genehmigen", "permission", "approve", "approval", "allow"),
-    )
-    private val FERTIG_MUSTER = wortanfang(
-        listOf("fertig", "erledigt", "abgeschlossen", "done", "finished", "completed", "complete"),
-    )
+    /** Fertig-Stichwort ohne Verneinung („noch nicht fertig“, „not done“) in den zwei Wörtern davor */
+    private fun istFertig(text: String): Boolean {
+        val t = text.replace('’', '\'')
+        return FERTIG_MUSTER.findAll(t).any { m ->
+            val davor = WORT.findAll(t.substring(0, m.range.first)).map { it.value.lowercase() }.toList().takeLast(2)
+            davor.none { it in VERNEINUNG }
+        }
+    }
 
     private fun isQuestion(cleanTitle: String, cleanText: String): Boolean =
         cleanText.contains('?') || cleanTitle.endsWith('?')

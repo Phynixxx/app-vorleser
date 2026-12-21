@@ -16,13 +16,13 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 
 ## Dateien
 - `VorleserService.kt` – NotificationListenerService, filtert und entscheidet, ob vorgelesen wird
-- `Ansage.kt` – einfache Ansage ohne KI, Rückfrage-Erkennung über „?“ (reine Logik, hat Unit-Tests). Ist auch der Fallback.
+- `Ansage.kt` – einfache Ansage ohne KI, Erkennung von Rückfrage (über „?“), Freigabe und Fertig im Fallback ohne KI (Stichwörter nur im Text, mit Verneinung; reine Logik, hat Unit-Tests). Ist auch der Fallback.
 - `KiDeutung.kt` – deutet Benachrichtigungen über die kostenlose Gemini API (Modell gemini-3.1-flash-lite,
-  Ersatz gemini-3.5-flash) und liefert Art (RUECKFRAGE, HINWEIS, ERINNERUNG, NACHRICHT) plus Ansage als JSON
+  Ersatz gemini-3.5-flash) und liefert Art (sechs: FREIGABE, RUECKFRAGE, ERINNERUNG, NACHRICHT, FERTIG, HINWEIS) plus Ansage und Feld `thema` als JSON
 - `Regeln.kt` – feste Regeln für typische Erinnerungen (Wasser, Essen, Medikamente), greifen vor der KI
 - `Sammelansage.kt` – fasst mehrere Benachrichtigungen zu einer Ansage zusammen (reine Logik, hat Unit-Tests)
 - `Ruhezeit.kt` – prüft, ob gerade Ruhezeit ist, auch über Mitternacht, berechnet Ruhezeit-Ende und Verfall (reine Logik, hat Unit-Tests)
-- `Ruhezeitspeicher.kt` – merkt Rückfragen und Erinnerungen der Ruhezeit (App, Art, Zeit; eigene SharedPreferences, höchstens 50)
+- `Ruhezeitspeicher.kt` – merkt Rückfragen, Freigaben und Erinnerungen der Ruhezeit (App, Art, Zeit; eigene SharedPreferences, höchstens 50)
 - `RuhezeitReceiver.kt` – Alarm-Empfänger zum Ruhezeit-Ende, weckt die Zusammenfassung im Dienst
 - `Speaker.kt` – Sprachausgabe auf Deutsch, senkt währenddessen andere Audio-Wiedergabe ab, spielt optional einen Gong
   vor der Ansage (MediaPlayer im eigenen Prozess) und bricht die Ansage ab, wenn das Handy mit dem Display nach unten hingelegt wird
@@ -39,7 +39,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `StartScreen.kt` – Startseite mit Statuskarte, Test-Ansage, Zugriffs- und Update-Karte sowie den Einstellungsgruppen
 - `AppsScreen.kt` – Seite „Apps“ mit Suche, Haken pro App und KI-Haken
 - `KiScreen.kt` – Seite „KI-Deutung“ mit Schalter, Schlüssel, Beispielen und Apps mit KI
-- `Verlauf.kt` – Verlauf der letzten 30 Benachrichtigungen angehakter Apps mit Ergebnis (eigene SharedPreferences, ohne Titel und Text; Ringpuffer hat Unit-Tests)
+- `Verlauf.kt` – Verlauf der letzten 30 Benachrichtigungen angehakter Apps mit Ergebnis (eigene SharedPreferences, ohne Titel und Text; gespeichert wird nur der gesprochene Satz, der mit „Inhalt mit vorlesen“ bzw. „Thema nennen“ Inhalt bzw. Thema enthalten kann; Ringpuffer hat Unit-Tests)
 - `VerlaufScreen.kt` – Seite „Letzte Benachrichtigungen“ mit dem Verlauf, neueste zuerst
 
 ## GitHub, Versionen und Updates

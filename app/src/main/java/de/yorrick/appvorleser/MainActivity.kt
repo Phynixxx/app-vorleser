@@ -217,31 +217,41 @@ class MainActivity : ComponentActivity() {
         val title = "Time Tracker"
         val text = "Ich habe die Migration vorbereitet. Soll ich sie jetzt auf der Datenbank ausführen?"
         val readContent = prefs.readContent
-        val fallback = Ansage.build(
-            "Claude", title, text, readContent,
-            hideTitle = Ansage.hideTitleFor(Prefs.CLAUDE_PACKAGE, readContent),
-        )
+        val claude = Prefs.CLAUDE_PACKAGE
+        val fallbackArt = Ansage.artFuer(claude, Ansage.artOhneKi(title, text, false, claude), readContent)
+        val fallback = if (Ansage.hideTitleFor(claude, readContent)) {
+            val thema = Ansage.thema(claude, readContent, prefs.claudeThema, false, null, title, "Claude")
+            Ansage.mitThema(Ansage.fromKi(claude, fallbackArt, "", false), thema)
+        } else {
+            Ansage.build("Claude", title, text, readContent, art = fallbackArt)
+        }
+        val gongFallback = Sammelansage.mitGong(prefs.gongNurWichtig, listOf(fallbackArt))
         val key = prefs.geminiKey
         if (!prefs.aiEnabled || key.isBlank()) {
             aiStatus = if (prefs.aiEnabled) "Für die KI-Deutung fehlt noch der Schlüssel." else null
-            vorschau(fallback, mitGong = true)
+            vorschau(fallback, mitGong = gongFallback)
             return
         }
         if (aiBusy) return
         aiBusy = true
         aiStatus = "Gemini deutet die Test-Nachricht …"
         Thread {
-            val (sentence, status) = try {
-                val result = KiDeutung.deute(key, "Claude", Prefs.CLAUDE_PACKAGE, title, text, readContent)
-                Ansage.fromKi(Prefs.CLAUDE_PACKAGE, result.art, result.ansage, readContent) to
-                    "KI funktioniert: als ${result.art.label} erkannt (${result.modell})."
+            val (sentence, status, gong) = try {
+                val result = KiDeutung.deute(key, "Claude", claude, title, text, readContent)
+                val art = Ansage.artFuer(claude, result.art, readContent)
+                val thema = Ansage.thema(claude, readContent, prefs.claudeThema, true, result.thema, title, "Claude")
+                Triple(
+                    Ansage.mitThema(Ansage.fromKi(claude, art, result.ansage, readContent), thema),
+                    "KI funktioniert: als ${result.art.label} erkannt (${result.modell}).",
+                    Sammelansage.mitGong(prefs.gongNurWichtig, listOf(art)),
+                )
             } catch (e: Exception) {
-                fallback to "KI-Fehler, Ersatzansage gesprochen: ${e.message}"
+                Triple(fallback, "KI-Fehler, Ersatzansage gesprochen: ${e.message}", gongFallback)
             }
             runOnUiThread {
                 aiBusy = false
                 aiStatus = status
-                vorschau(sentence, mitGong = true)
+                vorschau(sentence, mitGong = gong)
             }
         }.start()
     }

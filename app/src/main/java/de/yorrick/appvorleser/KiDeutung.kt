@@ -41,19 +41,21 @@ object KiDeutung {
         - FREIGABE: Nur für Claude. Claude wartet auf die Erlaubnis oder Zustimmung des Nutzers für eine Aktion
           (Werkzeug, Befehl, Datei ändern, Zugriff, Allow, Erlauben, Approve, Genehmigen) und kann ohne sie nicht weiter.
         - RUECKFRAGE: Jemand wartet auf eine Antwort oder Entscheidung. Der Nutzer sollte nachschauen.
-        - FERTIG: Nur für Claude. Claude hat eine Aufgabe abgeschlossen oder eine Antwort fertig.
+        - FERTIG: Nur für Claude. Claude hat eine Aufgabe abgeschlossen oder eine Antwort fertig, und es ist keine Frage offen.
         - HINWEIS: Reine Information, zum Beispiel ein Status hat sich geändert. Nichts zu tun.
         - ERINNERUNG: Die App erinnert an etwas, das der Nutzer tun soll, zum Beispiel Wasser trinken.
           Formuliere es als freundliche Erinnerung, zum Beispiel: Denk dran, etwas zu trinken.
         - NACHRICHT: Eine persönliche Nachricht von einer Person.
 
-        Claude ist ein KI-Assistent. Wartet Claude auf eine Erlaubnis für eine Aktion, ist es FREIGABE:
-        Beginne mit „Claude braucht deine Freigabe“ und nenne kurz das Thema.
-        Stellt Claude eine Frage oder wartet auf eine Entscheidung, ist es RUECKFRAGE:
-        Beginne mit „Claude hat eine Rückfrage“ und nenne kurz das Thema.
-        Hat Claude eine Aufgabe abgeschlossen oder eine Antwort fertig, ist es FERTIG:
-        Beginne mit „Claude ist fertig“ und nenne kurz das Thema.
-        Informiert Claude nur anders, ist es HINWEIS: Beginne mit „Hinweis von Claude“ und nenne kurz das Thema.
+        Claude ist ein KI-Assistent. Bei Claude gilt diese Rangfolge, die erste passende Art gewinnt:
+        1. FREIGABE, wenn Claude auf die Erlaubnis für eine Aktion wartet: Beginne mit „Claude braucht deine Freigabe“
+           und nenne kurz das Thema.
+        2. RUECKFRAGE, wenn Claude eine Frage stellt oder eine Entscheidung braucht, auch wenn die Antwort sonst
+           fertig ist: Beginne mit „Claude hat eine Rückfrage“ und nenne kurz das Thema.
+           Enthält eine Claude-Antwort eine Frage an den Nutzer, ist sie RUECKFRAGE, nicht FERTIG.
+        3. FERTIG, wenn die Aufgabe erledigt ist und keine Frage offen ist: Beginne mit „Claude ist fertig“
+           und nenne kurz das Thema.
+        4. Sonst HINWEIS: Beginne mit „Hinweis von Claude“ und nenne kurz das Thema.
         Bei anderen Apps als Claude nie FREIGABE oder FERTIG verwenden.
 
         Fülle außerdem das Feld thema: ein bis vier Wörter, ein Stichwort aus Titel oder Text, zum Beispiel der
@@ -155,10 +157,17 @@ object KiDeutung {
             val art = runCatching { Art.valueOf(result.getString("art")) }.getOrDefault(Art.HINWEIS)
             val ansage = result.optString("ansage").trim()
             if (ansage.isEmpty()) throw IOException("Leere Antwort von Gemini")
-            return Ergebnis(art, ansage, model, result.optString("thema").trim())
+            return Ergebnis(art, ansage, model, thema(result))
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** JSON-null, fehlendes Feld und der Text „null“ ergeben kein Thema. */
+    private fun thema(result: JSONObject): String {
+        if (!result.has("thema") || result.isNull("thema")) return ""
+        val t = result.optString("thema").trim()
+        return if (t.equals("null", ignoreCase = true)) "" else t
     }
 
     private fun errorMessage(raw: String): String = try {

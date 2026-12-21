@@ -191,15 +191,68 @@ class RegelnUndSammelansageTest {
         val c = Prefs.CLAUDE_PACKAGE
         assertEquals(KiDeutung.Art.FREIGABE, Ansage.artOhneKi("Chat", "Claude needs your permission to run Bash", false, c))
         assertEquals(KiDeutung.Art.FREIGABE, Ansage.artOhneKi("Chat", "Darf ich das ändern? Bitte freigeben.", false, c))
+        for (wort in listOf("Genehmigung", "Zustimmung", "erlaubt", "Freigabe nötig", "please allow", "approval needed")) {
+            assertEquals(wort, KiDeutung.Art.FREIGABE, Ansage.artOhneKi("Chat", wort, false, c))
+        }
         assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.artOhneKi("Chat", "Soll ich weitermachen?", false, c))
         assertEquals(KiDeutung.Art.FERTIG, Ansage.artOhneKi("Chat", "Aufgabe erledigt.", false, c))
         assertEquals(KiDeutung.Art.FERTIG, Ansage.artOhneKi("Chat", "Build finished", false, c))
         assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.artOhneKi("Chat", "Fertig, soll ich pushen?", false, c))
         assertEquals(KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Chat", "Neue Antwort.", false, c))
+        // Titel zählt nicht, englische Wörter nur ganz, Verneinung
+        assertEquals(KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Freigabe-Logik", "Neue Antwort.", false, c))
+        for (wort in listOf("it allows this", "approved already", "two permissions")) {
+            assertEquals(wort, KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Chat", wort, false, c))
+        }
+        for (wort in listOf("noch nicht fertig", "nicht ganz fertig", "kein Build abgeschlossen", "it is not done", "it isn't done", "isn’t done")) {
+            assertEquals(wort, KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Chat", wort, false, c))
+        }
+        assertEquals(KiDeutung.Art.FERTIG, Ansage.artOhneKi("Chat", "Es ist nicht schlimm, alles fertig", false, c))
+        assertEquals(KiDeutung.Art.FERTIG, Ansage.artOhneKi("Chat", "Task completed", false, c))
+        assertEquals(KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Chat", "Task completely open", false, c))
         // Stichwort nur am Wortanfang
         assertEquals(KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Chat", "Unfertig, überallow", false, c))
         // andere Apps unverändert
         assertEquals(KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Build", "Permission fertig", false, "com.example"))
+    }
+
+    @Test
+    fun themaEntscheidung() {
+        val c = Prefs.CLAUDE_PACKAGE
+        // KI benutzt: nur ihr Thema, leer bleibt leer (kein Rückfall auf den Titel)
+        assertEquals("Migration", Ansage.thema(c, false, true, true, "Migration", "Chat", "Claude"))
+        assertNull(Ansage.thema(c, false, true, true, "", "Chat", "Claude"))
+        assertNull(Ansage.thema(c, false, true, true, null, "Chat", "Claude"))
+        // KI nicht benutzt: Titel
+        assertEquals("Chat Titel", Ansage.thema(c, false, true, false, null, "Chat Titel", "Claude"))
+        assertNull(Ansage.thema(c, false, true, false, null, "Claude", "Claude"))
+        // Schalter aus, Inhalt an, andere App
+        assertNull(Ansage.thema(c, false, false, false, null, "Chat", "Claude"))
+        assertNull(Ansage.thema(c, true, true, false, null, "Chat", "Claude"))
+        assertNull(Ansage.thema("com.whatsapp", false, true, false, null, "Chat", "WhatsApp"))
+    }
+
+    @Test
+    fun gongEntscheidung() {
+        val alle = KiDeutung.Art.entries
+        assertTrue(Sammelansage.mitGong(false, listOf(KiDeutung.Art.HINWEIS)))
+        assertTrue(Sammelansage.mitGong(false, emptyList()))
+        assertFalse(Sammelansage.mitGong(true, listOf(KiDeutung.Art.FERTIG, KiDeutung.Art.ERINNERUNG)))
+        assertTrue(Sammelansage.mitGong(true, listOf(KiDeutung.Art.FERTIG, KiDeutung.Art.FREIGABE)))
+        assertTrue(Sammelansage.mitGong(true, listOf(KiDeutung.Art.RUECKFRAGE)))
+        assertEquals(2, alle.count { Sammelansage.istWichtig(it) })
+    }
+
+    @Test
+    fun fallbackMitInhaltNenntFreigabeUndFertig() {
+        assertEquals(
+            "Claude braucht deine Freigabe: Chat. Bash erlauben?",
+            Ansage.build("Claude", "Chat", "Bash erlauben?", true, art = KiDeutung.Art.FREIGABE),
+        )
+        assertEquals(
+            "Claude ist fertig: Chat. Alles erledigt.",
+            Ansage.build("Claude", "Chat", "Alles erledigt.", true, art = KiDeutung.Art.FERTIG),
+        )
     }
 
     @Test
@@ -214,7 +267,7 @@ class RegelnUndSammelansageTest {
         assertEquals("App-Vorleser", Ansage.themaAusTitel("App-Vorleser", "Claude"))
         assertEquals("eins zwei drei vier", Ansage.themaAusTitel("eins zwei drei vier fünf sechs", "Claude"))
         assertEquals("Migration vorbereiten", Ansage.themaAusTitel("**Migration** _vorbereiten_", "Claude"))
-        assertEquals("Link", Ansage.themaAusTitel("https://example.com/x", "Claude"))
+        assertNull(Ansage.themaAusTitel("https://example.com/x", "Claude"))
         // höchstens 40 Zeichen, nur ganze Wörter
         assertEquals("Donaudampfschifffahrt Gesellschaft", Ansage.themaAusTitel("Donaudampfschifffahrt Gesellschaft Kapitaenspatent Verwaltung", "Claude"))
         assertEquals(40, Ansage.themaAusTitel("a".repeat(60), "Claude")?.length)

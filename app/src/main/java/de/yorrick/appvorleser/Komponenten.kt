@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -22,29 +23,37 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 private val OuterCorner = 24.dp
 private val InnerCorner = 6.dp
+private const val DISABLED_ALPHA = 0.38f
 
 /** Ecken einer Zeile in einer gruppierten Liste: außen 24 dp, innen 6 dp, eine einzelne Zeile rundum 24 dp */
 fun groupShape(index: Int, count: Int): Shape {
@@ -116,19 +125,28 @@ fun SettingsRow(
     modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+    subtitleMaxLines: Int = Int.MAX_VALUE,
 ) {
+    val gedaempft = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
     RowContainer(shape, modifier) {
         if (leading != null) {
             leading()
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) Color.Unspecified else gedaempft,
+            )
             if (subtitle != null) {
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else gedaempft,
+                    maxLines = subtitleMaxLines,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -140,13 +158,21 @@ fun SettingsRow(
 }
 
 @Composable
-fun SwitchRow(shape: Shape, title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(
+    shape: Shape,
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
     SettingsRow(
         shape = shape,
         title = title,
         subtitle = subtitle,
-        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
-        trailing = { Switch(checked = checked, onCheckedChange = null) },
+        modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+        trailing = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
+        enabled = enabled,
     )
 }
 
@@ -169,6 +195,8 @@ fun ClickRow(
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = { Chevron() },
+    gedaempft: Boolean = !enabled,
+    subtitleMaxLines: Int = Int.MAX_VALUE,
 ) {
     SettingsRow(
         shape = shape,
@@ -176,8 +204,41 @@ fun ClickRow(
         subtitle = subtitle,
         modifier = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         leading = leading,
-        trailing = trailing,
+        trailing = if (gedaempft && trailing != null) {
+            { Box(Modifier.alpha(DISABLED_ALPHA)) { trailing() } }
+        } else {
+            trailing
+        },
+        enabled = !gedaempft,
+        subtitleMaxLines = subtitleMaxLines,
     )
+}
+
+/** Gerüst einer Unterseite: Titelleiste mit Zurück-Pfeil, darunter scrollender Inhalt */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Unterseite(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = padding.calculateTopPadding())
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = padding.calculateBottomPadding() + 24.dp),
+            content = content,
+        )
+    }
 }
 
 @Composable

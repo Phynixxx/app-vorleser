@@ -33,11 +33,15 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `Updater.kt` – liest das neueste GitHub-Release, lädt die APK mit Fortschritt und übergibt sie an den Android-Installer
 - `UpdateController.kt` – prozessweiter Zustand des Updates (Prüfen, Laden, Bereit, Fehler), überlebt das Neuöffnen der App
 - `VorleserTile.kt` – Schnellschalter-Kachel, schaltet den Vorleser an und aus
-- `MainActivity.kt` – Activity (Lebenszyklus, Speaker, Update-Anbindung, Berechtigungen) und Navigation zwischen Start, Apps und KI
+- `MainActivity.kt` – Activity (Lebenszyklus, Speaker, Update-Anbindung, Berechtigungen) und Navigation zwischen Start und den Unterseiten
 - `Farben.kt` – Farbschema Terrakotta (hell und dunkel), Standard der App
 - `SettingsState.kt` – beobachtbarer Spiegel der Einstellungen für alle Ansichten, schreibt Änderungen sofort in `Prefs`
-- `Komponenten.kt` – gemeinsame Bausteine: gruppierte Listenzeilen, Abschnittstitel, App-Symbol, Zeit- und Auswahldialog
-- `StartScreen.kt` – Startseite mit Statuskarte, Test-Ansage, Zugriffs- und Update-Karte sowie den Einstellungsgruppen
+- `Komponenten.kt` – gemeinsame Bausteine: gruppierte Listenzeilen, Gerüst der Unterseiten, Abschnittstitel, App-Symbol, Zeit- und Auswahldialog
+- `StartScreen.kt` – Übersicht mit Statuskarte, Test-Ansage, Zugriffs- und Update-Karte, letztem Verlaufseintrag und den Zeilen zu den Unterseiten
+- `AnsagenScreen.kt` – Seite „Ansagen“: wann und was vorgelesen wird, Beispielsätze
+- `RuhezeitScreen.kt` – Seite „Ruhezeit & Morgenbericht“
+- `StimmeScreen.kt` – Seite „Stimme & Gong“: Engine, Stimme, Tempo, Gong
+- `SystemScreen.kt` – Seite „System“: Farben, Zugriff, Schnellschalter, Verlauf, Version und Updates
 - `AppsScreen.kt` – Seite „Apps“ mit Suche, Haken pro App und KI-Haken
 - `KiScreen.kt` – Seite „KI-Deutung“ mit Schalter, Schlüssel, Beispielen und Apps mit KI
 - `Verlauf.kt` – Verlauf der letzten 30 Benachrichtigungen angehakter Apps mit Ergebnis (eigene SharedPreferences, ohne Titel und Text; gespeichert wird nur der gesprochene Satz, der mit „Inhalt mit vorlesen“ bzw. „Thema nennen“ Inhalt bzw. Thema enthalten kann; beim Morgenbericht nur Metadaten, nie sein Text; Ringpuffer hat Unit-Tests)

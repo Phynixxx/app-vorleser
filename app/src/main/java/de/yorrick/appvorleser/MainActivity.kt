@@ -409,7 +409,7 @@ private fun loadApps(context: Context, selected: Set<String>): List<AppEntry> {
         .sortedWith(compareByDescending<AppEntry> { it.pkg in selected }.thenBy { it.label.lowercase() })
 }
 
-private enum class Ansicht { START, APPS, KI, VERLAUF }
+private enum class Ansicht { START, APPS, KI, VERLAUF, ANSAGEN, RUHEZEIT, STIMME, SYSTEM }
 
 @Composable
 private fun MainScreen(
@@ -439,6 +439,13 @@ private fun MainScreen(
         appsVonKi = false
     }
 
+    // Der Verlauf ist von Start und System aus erreichbar, Zurück führt dorthin, woher man kam
+    var verlaufVonSystem by rememberSaveable { mutableStateOf(false) }
+    val verlaufBack = {
+        ansichtName = if (verlaufVonSystem) Ansicht.SYSTEM.name else Ansicht.START.name
+        verlaufVonSystem = false
+    }
+
     // Die Kachel kann den Schalter ändern, deshalb bei jeder Rückkehr in die App neu lesen
     LaunchedEffect(resumeCount) { settings.refreshEnabled() }
 
@@ -450,7 +457,11 @@ private fun MainScreen(
     }
 
     BackHandler(enabled = ansicht != Ansicht.START) {
-        if (ansicht == Ansicht.APPS) appsBack() else ansichtName = Ansicht.START.name
+        when (ansicht) {
+            Ansicht.APPS -> appsBack()
+            Ansicht.VERLAUF -> verlaufBack()
+            else -> ansichtName = Ansicht.START.name
+        }
     }
 
     when (ansicht) {
@@ -460,15 +471,17 @@ private fun MainScreen(
             granted = granted,
             voices = voices,
             voicesLoaded = voicesLoaded,
-            engines = engines,
-            currentEngine = currentEngine,
             aiStatus = aiStatus,
             aiBusy = aiBusy,
             update = update,
             actions = actions,
             scrollState = startScroll,
             onOpenApps = { ansichtName = Ansicht.APPS.name },
+            onOpenAnsagen = { ansichtName = Ansicht.ANSAGEN.name },
+            onOpenRuhezeit = { ansichtName = Ansicht.RUHEZEIT.name },
+            onOpenStimme = { ansichtName = Ansicht.STIMME.name },
             onOpenKi = { ansichtName = Ansicht.KI.name },
+            onOpenSystem = { ansichtName = Ansicht.SYSTEM.name },
             onOpenVerlauf = { ansichtName = Ansicht.VERLAUF.name },
             resumeCount = resumeCount,
         )
@@ -488,6 +501,31 @@ private fun MainScreen(
         )
         Ansicht.VERLAUF -> VerlaufScreen(
             resumeCount = resumeCount,
+            onBack = verlaufBack,
+        )
+        Ansicht.ANSAGEN -> AnsagenScreen(
+            settings = settings,
+            onBack = { ansichtName = Ansicht.START.name },
+        )
+        Ansicht.RUHEZEIT -> RuhezeitScreen(
+            settings = settings,
+            onBack = { ansichtName = Ansicht.START.name },
+        )
+        Ansicht.STIMME -> StimmeScreen(
+            settings = settings,
+            voices = voices,
+            voicesLoaded = voicesLoaded,
+            engines = engines,
+            currentEngine = currentEngine,
+            actions = actions,
+            onBack = { ansichtName = Ansicht.START.name },
+        )
+        Ansicht.SYSTEM -> SystemScreen(
+            settings = settings,
+            granted = granted,
+            update = update,
+            actions = actions,
+            onOpenVerlauf = { verlaufVonSystem = true; ansichtName = Ansicht.VERLAUF.name },
             onBack = { ansichtName = Ansicht.START.name },
         )
     }

@@ -4,11 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.SocketException
-import java.net.SocketTimeoutException
 import java.net.URL
-import java.net.UnknownHostException
-import javax.net.ssl.SSLException
 
 /**
  * Deutet eine Benachrichtigung mit Gemini über die kostenlose Stufe der Gemini API
@@ -34,15 +30,17 @@ object KiDeutung {
 
     data class Ergebnis(val art: Art, val ansage: String, val modell: String, val thema: String = "")
 
-    private class ModelUnavailable(message: String) : IOException(message)
+    private class ModelUnavailable(message: String) : HttpFehler(404, message)
 
-    class HttpFehler(val code: Int, message: String = "") : IOException("HTTP $code: $message")
+    open class HttpFehler(val code: Int, message: String = "") : IOException("HTTP $code: $message")
 
-    /** Lohnt sich ein späterer Versuch? Netzfehler, 429 und 5xx ja, abgelehnte Anfragen und leere Antworten nein. */
+    class LeereAntwort : IOException("Leere Antwort von Gemini")
+
+    /** Lohnt sich ein späterer Versuch? Bei jeder IOException ja, außer bei 4xx (ohne 429) und leerer Antwort. */
     fun voruebergehend(fehler: Throwable): Boolean = when (fehler) {
-        is HttpFehler -> fehler.code == 429 || fehler.code in 500..599
-        is UnknownHostException, is SocketTimeoutException, is SocketException, is SSLException -> true
-        else -> false
+        is HttpFehler -> fehler.code == 429 || fehler.code !in 400..499
+        is LeereAntwort -> false
+        else -> fehler is IOException
     }
 
     private val SYSTEM = """
@@ -123,10 +121,10 @@ object KiDeutung {
         return mitErsatzmodell { model ->
             val result = anfrage(
                 apiKey.trim(), model, morgenberichtSystem(gruss), user, schema,
-                maxTokens = 1024, connectMs = 5_000, readMs = 20_000,
+                maxTokens = 2048, connectMs = 5_000, readMs = 20_000,
             )
             val bericht = Ansage.clean(feld(result, "bericht"))
-            if (bericht.isEmpty()) throw IOException("Leere Antwort von Gemini")
+            if (bericht.isEmpty()) throw LeereAntwort()
             bericht
         }
     }
@@ -158,7 +156,7 @@ object KiDeutung {
         val result = anfrage(apiKey, model, SYSTEM, user, schema, 1024)
         val art = runCatching { Art.valueOf(result.getString("art")) }.getOrDefault(Art.HINWEIS)
         val ansage = result.optString("ansage").trim()
-        if (ansage.isEmpty()) throw IOException("Leere Antwort von Gemini")
+        if (ansage.isEmpty()) throw LeereAntwort()
         return Ergebnis(art, ansage, model, feld(result, "thema"))
     }
 
@@ -222,6 +220,7 @@ object KiDeutung {
             }
             val cleaned = answer.orEmpty().trim()
                 .removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+            if (cleaned.isEmpty() || cleaned == "null") throw LeereAntwort()
             return JSONObject(cleaned)
         } finally {
             conn.disconnect()

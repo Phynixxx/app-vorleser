@@ -14,6 +14,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -59,6 +60,18 @@ class VorleserService : NotificationListenerService() {
     private var berichtExecutor: ExecutorService? = null
 
     private enum class Ausloeser { ALARM, ENTSPERREN }
+
+    /** Der eine Wiederholversuch bei eingeschaltetem Bildschirm, zählt wie ein Entsperren. Nur Haupt-Thread. */
+    private val wiederholen: Runnable = Runnable {
+        try {
+            // Nicht mehr, wenn inzwischen geliefert oder gelöscht wurde oder der Dienst weg ist
+            if (verschoben && verbunden && Morgenberichtspeicher.laden(this).isNotEmpty()) {
+                ruhezeitZusammenfassung(Ausloeser.ENTSPERREN)
+            }
+        } catch (e: Exception) {
+            protokoll("Vorleser", "Neuer Versuch für den Morgenbericht fehlgeschlagen", e.javaClass.simpleName)
+        }
+    }
     /** Empfänger für „Handy entsperrt“, solange der Dienst verbunden ist. Nur Haupt-Thread. */
     private var entsperrReceiver: BroadcastReceiver? = null
     /** Gesammelte Ansagen der laufenden Sammelphase. Nur Worker-Thread. */
@@ -112,6 +125,7 @@ class VorleserService : NotificationListenerService() {
     override fun onDestroy() {
         if (_verbunden.compareAndSet(true, false)) protokoll("Vorleser", "Dienst getrennt", "")
         aufraeumenRuhezeit()
+        // entfernt auch den geplanten Wiederholversuch
         mainHandler.removeCallbacksAndMessages(null)
         worker?.shutdownNow()
         worker = null
@@ -589,15 +603,29 @@ class VorleserService : NotificationListenerService() {
         Ruhezeitspeicher.entfernen(this, frisch)
         Morgenberichtspeicher.entfernen(this, nacht)
         verschoben = false
+        mainHandler.removeCallbacks(wiederholen)
     }
 
     /** Nur der Alarm wird einmal verschoben, nicht wenn inzwischen entsperrt wurde. */
     private fun darfVerschieben(ausloeser: Ausloeser): Boolean =
         ausloeser == Ausloeser.ALARM && !entsperrtWaehrenddessen && !verschoben
 
+    /** Bei ausgeschaltetem Bildschirm bis zum Entsperren, sonst käme keins: dann ein Versuch nach kurzer Zeit. */
     private fun verschieben(grund: String) {
         verschoben = true
-        protokoll("Vorleser", "Morgenbericht verschoben bis zum Entsperren", grund)
+        if (bildschirmAn()) {
+            mainHandler.removeCallbacks(wiederholen)
+            mainHandler.postDelayed(wiederholen, WIEDERHOLEN_MS)
+            protokoll("Vorleser", "Morgenbericht: neuer Versuch in ${WIEDERHOLEN_MS / 1000} Sekunden", grund)
+        } else {
+            protokoll("Vorleser", "Morgenbericht verschoben bis zum Entsperren", grund)
+        }
+    }
+
+    private fun bildschirmAn(): Boolean = try {
+        getSystemService(PowerManager::class.java).isInteractive
+    } catch (e: Exception) {
+        false
     }
 
     /** Ob ein geprüftes Netz da ist. Bei Fehlern true, dann zeigt es der Aufruf selbst. */
@@ -863,6 +891,9 @@ class VorleserService : NotificationListenerService() {
 
         private const val KI_CACHE_MS = 24 * 60 * 60_000L
         private const val KI_CACHE_SIZE = 100
+
+        /** Wartezeit bis zum Wiederholversuch für den Morgenbericht bei eingeschaltetem Bildschirm. */
+        private const val WIEDERHOLEN_MS = 60_000L
 
         private val SKIPPED_CATEGORIES = setOf(
             Notification.CATEGORY_PROGRESS,

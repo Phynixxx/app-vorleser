@@ -98,12 +98,13 @@ class MorgenberichtTest {
         for (fehler in listOf(
             UnknownHostException(), SocketTimeoutException(), ConnectException(), SSLException("x"),
             KiDeutung.HttpFehler(429), KiDeutung.HttpFehler(500), KiDeutung.HttpFehler(503),
+            IOException("unexpected end of stream"),
         )) {
             assertTrue(fehler.toString(), KiDeutung.voruebergehend(fehler))
         }
         for (fehler in listOf(
             KiDeutung.HttpFehler(400), KiDeutung.HttpFehler(401), KiDeutung.HttpFehler(403),
-            IOException("Leere Antwort von Gemini"), IllegalStateException(),
+            KiDeutung.HttpFehler(404), KiDeutung.LeereAntwort(), IllegalStateException(),
         )) {
             assertFalse(fehler.toString(), KiDeutung.voruebergehend(fehler))
         }

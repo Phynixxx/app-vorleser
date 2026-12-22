@@ -88,7 +88,8 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
   Optionaler Morgenbericht von Claude (Schalter, Standard an, braucht KI-Haken): dafür werden Claude-Texte NUR in der
   Ruhezeit lokal gemerkt und nach dem Bericht gelöscht. Gemerkt wird nur, wenn KI, Schlüssel und KI-Haken da sind.
   Im Verlauf stehen vom Bericht nur Metadaten (Anzahl Meldungen und Wörter). Scheitert die KI beim Alarm
-  vorübergehend (oder fehlt das Netz), wird einmal bis zum Entsperren verschoben, sonst kommt die kurze Zusammenfassung.
+  vorübergehend (oder fehlt das Netz), wird einmal bis zum Entsperren verschoben (bei eingeschaltetem Bildschirm stattdessen ein neuer Versuch nach 60 s),
+  sonst kommt die kurze Zusammenfassung.
   Claudes Rückfragen und Freigaben dürfen nie untergehen: nennt der Bericht sie nicht, wird ein fester Satz angehängt.
 - Sammelansage (Standard an): Benachrichtigungen innerhalb von 3 Sekunden ergeben eine gemeinsame Ansage,
   Freigaben und Rückfragen werden zuerst genannt. Eine einzelne Benachrichtigung wird normal angesagt.

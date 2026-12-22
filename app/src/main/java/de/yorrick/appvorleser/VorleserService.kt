@@ -43,6 +43,8 @@ class VorleserService : NotificationListenerService() {
     private val recentKeys = LinkedHashMap<String, Long>()
     /** Ob für die laufende Sammelphase schon eine Ansage geplant ist. Nur Haupt-Thread. */
     private var batchScheduled = false
+    /** Ob gerade die KI den Morgenbericht schreibt (kein zweiter Bericht). Nur Haupt-Thread. */
+    private var berichtLaeuft = false
     /** Empfänger für „Handy entsperrt“, solange der Dienst verbunden ist. Nur Haupt-Thread. */
     private var entsperrReceiver: BroadcastReceiver? = null
     /** Gesammelte Ansagen der laufenden Sammelphase. Nur Worker-Thread. */
@@ -76,7 +78,8 @@ class VorleserService : NotificationListenerService() {
         entsperrenAnmelden()
         // Alarme überleben keinen Neustart: bei gemerkten Einträgen neu stellen (liegt das Ende zurück, feuert er sofort)
         try {
-            Ruhezeitspeicher.laden(this).minOfOrNull { it.zeit }?.let { alarmStellen(it) }
+            val gemerkt = Ruhezeitspeicher.laden(this).map { it.zeit } + Morgenberichtspeicher.laden(this).map { it.zeit }
+            gemerkt.minOrNull()?.let { alarmStellen(it) }
         } catch (e: Exception) {
             protokoll("Vorleser", "Alarm für Zusammenfassung fehlgeschlagen", e.javaClass.simpleName)
         }
@@ -223,7 +226,8 @@ class VorleserService : NotificationListenerService() {
                     einfacheAnsage(auftrag)
                 }
                 if (sammelnInRuhezeit) {
-                    ruhezeitMerken(eintrag, appName, info, now)
+                    morgenberichtMerken(auftrag, eintrag.art, now)
+                    ruhezeitMerken(eintrag, auftrag.packageName == Prefs.CLAUDE_PACKAGE, appName, info, now)
                 } else if (batchEnabled) {
                     batch.add(eintrag)
                     batchInfo.add(appName to info)
@@ -351,19 +355,36 @@ class VorleserService : NotificationListenerService() {
             }
             val technik = "Medienlautstärke $lautstaerke/${am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)} · " +
                 "Engine bereit ${if (bereit) "ja" else "nein"}"
-            infos.forEach { (app, info) -> protokoll(app, ergebnis, "„$sentence“ · $technik · $info") }
+            infos.forEachIndexed { i, (app, info) ->
+                val erkannt = if (ausgabe == Speaker.Ausgabe.GESPROCHEN) "erkannt als ${arten[i].label} · " else ""
+                protokoll(app, ergebnis, "„$sentence“ · $erkannt$technik · $info")
+            }
         }
     }
 
-    /** Läuft auf dem Worker-Thread: Freigaben, Rückfragen und Erinnerungen der Ruhezeit merken, nie sprechen. */
-    private fun ruhezeitMerken(eintrag: Sammelansage.Eintrag, appName: String, info: String, eingang: Long) {
+    /** Läuft auf dem Worker-Thread: Claude-Meldungen der Ruhezeit mit Text für den Morgenbericht merken. */
+    private fun morgenberichtMerken(a: Auftrag, art: KiDeutung.Art, eingang: Long) {
         try {
-            if (Sammelansage.zaehltInRuhezeit(eintrag.art)) {
-                Ruhezeitspeicher.hinzufuegen(this, Ruhezeitspeicher.Eintrag(eingang, appName, eintrag.art))
+            // Ohne KI-Haken darf der Text nie an Google gehen, dann wird er gar nicht erst gemerkt
+            if (a.packageName != Prefs.CLAUDE_PACKAGE || !prefs.morgenbericht) return
+            if (Prefs.CLAUDE_PACKAGE !in prefs.aiPackages) return
+            Morgenberichtspeicher.hinzufuegen(this, Morgenberichtspeicher.eintrag(eingang, a.title, a.text, art))
+            alarmStellen(eingang)
+        } catch (e: Exception) {
+            protokoll(a.appName, "Merken für den Morgenbericht fehlgeschlagen", e.javaClass.simpleName)
+        }
+    }
+
+    /** Läuft auf dem Worker-Thread: merken, was nach der Ruhezeit zusammengefasst wird, nie sprechen. */
+    private fun ruhezeitMerken(eintrag: Sammelansage.Eintrag, claude: Boolean, appName: String, info: String, eingang: Long) {
+        try {
+            val art = eintrag.art
+            if (Sammelansage.zaehltInRuhezeit(art, claude)) {
+                Ruhezeitspeicher.hinzufuegen(this, Ruhezeitspeicher.Eintrag(eingang, appName, art, claude))
                 alarmStellen(eingang)
-                protokoll(appName, "Nicht gesprochen (Ruhezeit) · für Zusammenfassung gemerkt", info)
+                protokoll(appName, "Nicht gesprochen (Ruhezeit) · für Zusammenfassung gemerkt (${art.label})", info)
             } else {
-                protokoll(appName, "Nicht gesprochen (Ruhezeit)", info)
+                protokoll(appName, "Nicht gesprochen (Ruhezeit) · erkannt als ${art.label}", info)
             }
         } catch (e: Exception) {
             protokoll(appName, "Nicht gesprochen (Ruhezeit)", info)
@@ -417,14 +438,15 @@ class VorleserService : NotificationListenerService() {
     }
 
     /**
-     * Haupt-Thread, bei Alarm und Entsperren: sagt die gemerkten Freigaben, Rückfragen und Erinnerungen einmal an.
-     * Geht es gerade nicht, bleibt der Speicher und es wird beim nächsten Entsperren erneut versucht.
+     * Haupt-Thread, bei Alarm und Entsperren: liefert einmal den Morgenbericht oder die kurze Zusammenfassung.
+     * Geht es gerade nicht, bleiben die Speicher und es wird beim nächsten Entsperren erneut versucht.
      */
     private fun ruhezeitZusammenfassung() {
         try {
-            if (!verbunden || worker == null) return
+            if (!verbunden || worker == null || berichtLaeuft) return
             val alle = Ruhezeitspeicher.laden(this)
-            if (alle.isEmpty()) return
+            val nacht = Morgenberichtspeicher.laden(this)
+            if (alle.isEmpty() && nacht.isEmpty()) return
             if (isQuietTime()) {
                 // Alarm kam zu früh (oder das Ende wurde geändert): auf das aktuelle Ende neu stellen
                 alarmStellen(System.currentTimeMillis())
@@ -437,41 +459,153 @@ class VorleserService : NotificationListenerService() {
                 Ruhezeitspeicher.entfernen(this, alt)
                 protokoll("Vorleser", "Zusammenfassung der Ruhezeit verworfen (zu alt)", "${alt.size} Einträge")
             }
-            if (frisch.isEmpty()) return
+            val (altNacht, frischNacht) = nacht.partition { Ruhezeit.verfallen(it.zeit, jetzt, prefs.quietEnd) }
+            if (altNacht.isNotEmpty()) {
+                Morgenberichtspeicher.entfernen(this, altNacht)
+                protokoll("Vorleser", "Morgenbericht verworfen (zu alt)", "${altNacht.size} Einträge")
+            }
+            if (frisch.isEmpty() && frischNacht.isEmpty()) return
             if (!prefs.ruhezeitZusammenfassung) {
                 Ruhezeitspeicher.entfernen(this, frisch)
+                Morgenberichtspeicher.entfernen(this, frischNacht)
                 return
             }
 
-            val satz = Sammelansage.ruhezeit(frisch.map { Sammelansage.Eintrag(it.app, it.art, "") }) ?: return
+            if (frischNacht.isEmpty() || !prefs.morgenbericht) {
+                kurzeZusammenfassung(frisch, frischNacht)
+                return
+            }
+            val hindernis = kiHindernis()
+            if (hindernis != null) {
+                kurzeZusammenfassung(frisch, frischNacht, hindernis)
+                return
+            }
+            // Erst die KI fragen, wenn auch gesprochen werden darf
             val grund = if (!prefs.enabled) "Vorleser aus" else blockierGrund()
             if (grund != null) {
-                protokoll("Vorleser", "Zusammenfassung der Ruhezeit nicht gesprochen ($grund)", "")
+                protokoll("Vorleser", "Morgenbericht nicht gesprochen ($grund)", "")
                 return
             }
-            var sp = speaker()
-            val mitGong = Sammelansage.mitGong(prefs.gongNurWichtig, frisch.map { it.art })
-            var ausgabe = sp.speak(satz, mitGong = mitGong)
-            if (ausgabe == Speaker.Ausgabe.FEHLER && sp.failed) {
-                // Genau ein zweiter Versuch mit neuem Speaker, keine Schleife
-                sp = speaker()
-                ausgabe = sp.speak(satz, mitGong = mitGong)
-            }
-            if (ausgabe == Speaker.Ausgabe.FEHLER) {
-                protokoll("Vorleser", "Zusammenfassung der Ruhezeit: Sprachausgabe-Fehler", "")
-                return
-            }
-            Ruhezeitspeicher.entfernen(this, frisch)
-            val lautstaerke = getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_MUSIC)
-            val ergebnis = when {
-                ausgabe == Speaker.Ausgabe.WARTET -> "Zusammenfassung der Ruhezeit an Sprachausgabe übergeben (wartet)"
-                lautstaerke == 0 -> "Zusammenfassung der Ruhezeit gesprochen, aber Medienlautstärke ist 0"
-                else -> "Zusammenfassung der Ruhezeit gesprochen"
-            }
-            protokoll("Vorleser", ergebnis, "„$satz“")
+            berichtSchreiben(frisch, frischNacht)
         } catch (e: Exception) {
             protokoll("Vorleser", "Zusammenfassung der Ruhezeit fehlgeschlagen", e.javaClass.simpleName)
         }
+    }
+
+    /** Warum die KI den Morgenbericht nicht schreiben darf oder kann, sonst null. */
+    private fun kiHindernis(): String? = when {
+        !prefs.aiEnabled -> "KI-Deutung ist aus"
+        prefs.geminiKey.isBlank() -> "Kein Schlüssel"
+        Prefs.CLAUDE_PACKAGE !in prefs.aiPackages -> "Claude ohne KI-Haken"
+        else -> null
+    }
+
+    /** Lässt den Bericht auf dem Worker schreiben, das Ergebnis geht zurück an den Haupt-Thread. */
+    private fun berichtSchreiben(frisch: List<Ruhezeitspeicher.Eintrag>, nacht: List<Morgenberichtspeicher.Eintrag>) {
+        val executor = worker ?: return
+        val apiKey = prefs.geminiKey
+        executor.execute {
+            var bericht: String? = null
+            var fehler: String? = null
+            try {
+                bericht = KiDeutung.morgenbericht(apiKey, nacht)
+            } catch (t: Throwable) {
+                fehler = t.javaClass.simpleName
+            }
+            mainHandler.post { berichtSprechen(bericht, fehler, frisch, nacht) }
+        }
+        berichtLaeuft = true
+    }
+
+    /** Haupt-Thread: Die Bedingungen haben sich während des KI-Aufrufs vielleicht geändert, also erneut prüfen. */
+    private fun berichtSprechen(
+        bericht: String?,
+        fehler: String?,
+        frisch: List<Ruhezeitspeicher.Eintrag>,
+        nacht: List<Morgenberichtspeicher.Eintrag>,
+    ) {
+        berichtLaeuft = false
+        try {
+            if (!verbunden || worker == null) return
+            if (!prefs.ruhezeitZusammenfassung) {
+                Ruhezeitspeicher.entfernen(this, frisch)
+                Morgenberichtspeicher.entfernen(this, nacht)
+                return
+            }
+            if (!prefs.morgenbericht) return kurzeZusammenfassung(frisch, nacht)
+            val hindernis = kiHindernis()
+            if (bericht == null || hindernis != null) return kurzeZusammenfassung(frisch, nacht, hindernis ?: fehler)
+
+            val grund = if (!prefs.enabled) "Vorleser aus" else blockierGrund()
+            if (grund != null) {
+                protokoll("Vorleser", "Morgenbericht nicht gesprochen ($grund)", "")
+                return
+            }
+            val andere = frisch.filterNot { it.claude }
+            val zusatz = Sammelansage.ausserdem(andere.map { Sammelansage.Eintrag(it.app, it.art, "", it.claude) })
+            val ganz = if (bericht.last() in ".!?") bericht else "$bericht."
+            val satz = listOfNotNull(ganz, zusatz).joinToString(" ")
+            val arten = nacht.map { it.art } + andere.map { it.art }
+            sprechenUndLeeren("Morgenbericht", satz, arten, frisch, nacht)
+        } catch (e: Exception) {
+            protokoll("Vorleser", "Morgenbericht fehlgeschlagen", e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * Haupt-Thread: die Zusammenfassung in einem Satz. Mit [hindernis] ist sie der Ersatz für den Morgenbericht.
+     */
+    private fun kurzeZusammenfassung(
+        frisch: List<Ruhezeitspeicher.Eintrag>,
+        nacht: List<Morgenberichtspeicher.Eintrag>,
+        hindernis: String? = null,
+    ) {
+        val satz = Sammelansage.ruhezeit(frisch.map { Sammelansage.Eintrag(it.app, it.art, "", it.claude) })
+        if (satz == null) {
+            // Nur Hinweise in der Nacht: ohne Bericht gibt es nichts anzusagen
+            if (hindernis != null) protokoll("Vorleser", "Morgenbericht nicht möglich", hindernis)
+            Ruhezeitspeicher.entfernen(this, frisch)
+            Morgenberichtspeicher.entfernen(this, nacht)
+            return
+        }
+        val grund = if (!prefs.enabled) "Vorleser aus" else blockierGrund()
+        if (grund != null) {
+            protokoll("Vorleser", "Zusammenfassung der Ruhezeit nicht gesprochen ($grund)", "")
+            return
+        }
+        if (hindernis != null) protokoll("Vorleser", "Morgenbericht nicht möglich, kurze Zusammenfassung", hindernis)
+        sprechenUndLeeren("Zusammenfassung der Ruhezeit", satz, frisch.map { it.art }, frisch, nacht)
+    }
+
+    /** Haupt-Thread: spricht und löscht danach die verwendeten Einträge. Bei Sprachausgabe-Fehler bleiben sie. */
+    private fun sprechenUndLeeren(
+        was: String,
+        satz: String,
+        arten: List<KiDeutung.Art>,
+        frisch: List<Ruhezeitspeicher.Eintrag>,
+        nacht: List<Morgenberichtspeicher.Eintrag>,
+    ) {
+        var sp = speaker()
+        val mitGong = Sammelansage.mitGong(prefs.gongNurWichtig, arten)
+        var ausgabe = sp.speak(satz, mitGong = mitGong)
+        if (ausgabe == Speaker.Ausgabe.FEHLER && sp.failed) {
+            // Genau ein zweiter Versuch mit neuem Speaker, keine Schleife
+            sp = speaker()
+            ausgabe = sp.speak(satz, mitGong = mitGong)
+        }
+        if (ausgabe == Speaker.Ausgabe.FEHLER) {
+            protokoll("Vorleser", "$was: Sprachausgabe-Fehler", "")
+            return
+        }
+        Ruhezeitspeicher.entfernen(this, frisch)
+        Morgenberichtspeicher.entfernen(this, nacht)
+        val lautstaerke = getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_MUSIC)
+        val ergebnis = when {
+            ausgabe == Speaker.Ausgabe.WARTET -> "$was an Sprachausgabe übergeben (wartet)"
+            lautstaerke == 0 -> "$was gesprochen, aber Medienlautstärke ist 0"
+            else -> "$was gesprochen"
+        }
+        protokoll("Vorleser", ergebnis, "„$satz“")
     }
 
     /** Ruhezeit, Ton und Anruf: Grund, warum gerade nicht gesprochen werden darf, sonst null. */

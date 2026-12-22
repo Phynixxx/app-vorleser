@@ -32,6 +32,8 @@ class SettingsState(private val prefs: Prefs) {
     val quietEnd: Int get() = _quietEnd
     private var _ruhezeitZusammenfassung by mutableStateOf(prefs.ruhezeitZusammenfassung)
     val ruhezeitZusammenfassung: Boolean get() = _ruhezeitZusammenfassung
+    private var _morgenbericht by mutableStateOf(prefs.morgenbericht)
+    val morgenbericht: Boolean get() = _morgenbericht
     private var _dynamicColor by mutableStateOf(prefs.dynamicColor)
     val dynamicColor: Boolean get() = _dynamicColor
     private var _gongAn by mutableStateOf(prefs.gongAn)
@@ -68,6 +70,7 @@ class SettingsState(private val prefs: Prefs) {
     fun setQuietEnabled(on: Boolean) { _quietEnabled = on; prefs.quietEnabled = on }
     fun setQuietStart(minutes: Int) { _quietStart = minutes; prefs.quietStart = minutes }
     fun setRuhezeitZusammenfassung(on: Boolean) { _ruhezeitZusammenfassung = on; prefs.ruhezeitZusammenfassung = on }
+    fun setMorgenbericht(on: Boolean) { _morgenbericht = on; prefs.morgenbericht = on }
     fun setDynamicColor(on: Boolean) { _dynamicColor = on; prefs.dynamicColor = on }
     fun setGongAn(on: Boolean) { _gongAn = on; prefs.gongAn = on }
     fun setGongTon(ton: String) { _gongTon = ton; prefs.gongTon = ton }

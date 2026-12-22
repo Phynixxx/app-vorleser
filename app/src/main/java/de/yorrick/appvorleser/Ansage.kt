@@ -170,7 +170,7 @@ object Ansage {
         cleanText.contains('?') || cleanTitle.endsWith('?')
 
     /** Entfernt Markdown-Zeichen und Links, damit die Sprachausgabe keinen Zeichensalat vorliest. */
-    private fun clean(s: String?): String {
+    fun clean(s: String?): String {
         if (s.isNullOrBlank()) return ""
         return s
             .replace(Regex("https?://\\S+"), "Link")

@@ -22,7 +22,8 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `Regeln.kt` – feste Regeln für typische Erinnerungen (Wasser, Essen, Medikamente), greifen vor der KI
 - `Sammelansage.kt` – fasst mehrere Benachrichtigungen zu einer Ansage zusammen (reine Logik, hat Unit-Tests)
 - `Ruhezeit.kt` – prüft, ob gerade Ruhezeit ist, auch über Mitternacht, berechnet Ruhezeit-Ende und Verfall (reine Logik, hat Unit-Tests)
-- `Ruhezeitspeicher.kt` – merkt Rückfragen, Freigaben und Erinnerungen der Ruhezeit (App, Art, Zeit; eigene SharedPreferences, höchstens 50)
+- `Ruhezeitspeicher.kt` – merkt Rückfragen, Freigaben, Erinnerungen und Claudes Fertigmeldungen der Ruhezeit (App, Art, Zeit; eigene SharedPreferences, höchstens 50)
+- `Morgenberichtspeicher.kt` – merkt Claude-Meldungen der Ruhezeit mit Titel und Text für den Morgenbericht und baut die KI-Eingabe (eigene SharedPreferences, höchstens 30; hat Unit-Tests)
 - `RuhezeitReceiver.kt` – Alarm-Empfänger zum Ruhezeit-Ende, weckt die Zusammenfassung im Dienst
 - `Speaker.kt` – Sprachausgabe auf Deutsch, senkt währenddessen andere Audio-Wiedergabe ab, spielt optional einen Gong
   vor der Ansage (MediaPlayer im eigenen Prozess) und bricht die Ansage ab, wenn das Handy mit dem Display nach unten hingelegt wird
@@ -82,7 +83,9 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
   sonst die einfache Ansage. Regeln gelten nie für Chat-Nachrichten und nie für Claude.
 - Ruhezeiten (Von/Bis, Standard aus, 22:00 bis 07:00): in dieser Zeit wird nie vorgelesen.
   Rückfragen, Freigaben und Erinnerungen werden gemerkt und nach dem Ende einmal zusammengefasst (Schalter, Standard an),
-  beim Ende oder spätestens beim nächsten Entsperren.
+  beim Ende oder spätestens beim nächsten Entsperren. Bei Claude zählen auch Fertigmeldungen.
+  Optionaler Morgenbericht von Claude (Schalter, Standard an, braucht KI-Haken): dafür werden Claude-Texte NUR in der
+  Ruhezeit lokal gemerkt und nach dem Bericht gelöscht.
 - Sammelansage (Standard an): Benachrichtigungen innerhalb von 3 Sekunden ergeben eine gemeinsame Ansage,
   Freigaben und Rückfragen werden zuerst genannt. Eine einzelne Benachrichtigung wird normal angesagt.
 - Gemini Nano auf dem Gerät scheidet aus: Pixel 8 Pro nicht unterstützt, Hintergrundnutzung blockiert.

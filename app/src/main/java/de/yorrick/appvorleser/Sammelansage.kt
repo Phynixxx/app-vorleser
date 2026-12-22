@@ -6,7 +6,7 @@ package de.yorrick.appvorleser
  */
 object Sammelansage {
 
-    data class Eintrag(val appName: String, val art: KiDeutung.Art, val ansage: String)
+    data class Eintrag(val appName: String, val art: KiDeutung.Art, val ansage: String, val claude: Boolean = false)
 
     /**
      * @param mitInhalt true, wenn „Inhalt mit vorlesen“ an ist: dann folgen auf den Sammelsatz die einzelnen Ansagen
@@ -36,10 +36,16 @@ object Sammelansage {
 
     /**
      * Ansage nach der Ruhezeit, zum Beispiel „Während der Ruhezeit: eine Rückfrage von Claude und eine Erinnerung von YAZIO.“
-     * Es zählen nur Freigaben, Rückfragen und Erinnerungen, [Eintrag.ansage] wird nicht gebraucht. Ohne zählende Einträge null.
+     * Es zählen Freigaben, Rückfragen und Erinnerungen, bei Claude auch Fertigmeldungen. [Eintrag.ansage] wird nicht
+     * gebraucht. Ohne zählende Einträge null.
      */
-    fun ruhezeit(eintraege: List<Eintrag>): String? {
-        val zaehlend = eintraege.filter { zaehltInRuhezeit(it.art) }
+    fun ruhezeit(eintraege: List<Eintrag>): String? = ruhezeitSatz("Während der Ruhezeit", eintraege)
+
+    /** Zusatz hinter dem Morgenbericht: nur die anderen Apps, denn Claude steckt schon im Bericht. */
+    fun ausserdem(eintraege: List<Eintrag>): String? = ruhezeitSatz("Außerdem", eintraege.filterNot { it.claude })
+
+    private fun ruhezeitSatz(anfang: String, eintraege: List<Eintrag>): String? {
+        val zaehlend = eintraege.filter { zaehltInRuhezeit(it.art, it.claude) }
         if (zaehlend.isEmpty()) return null
         val gruppen = LinkedHashMap<Pair<String, KiDeutung.Art>, Int>()
         for (eintrag in zaehlend) {
@@ -47,16 +53,22 @@ object Sammelansage {
             gruppen[key] = (gruppen[key] ?: 0) + 1
         }
         val teile = gruppen.entries
-            .sortedBy { it.key.second.ordinal }
+            .sortedBy { RUHEZEIT_REIHENFOLGE.indexOf(it.key.second) }
             .map { (key, anzahl) -> teil(key.second, anzahl, key.first) }
         val satz = aufzaehlung(teile)
-        return "Während der Ruhezeit: $satz${if (satz.last() in ".!?") "" else "."}"
+        return "$anfang: $satz${if (satz.last() in ".!?") "" else "."}"
     }
 
-    /** Wird in der Ruhezeit gemerkt und danach zusammengefasst */
-    fun zaehltInRuhezeit(art: KiDeutung.Art): Boolean = when (art) {
+    /** Fertigmeldungen (nur Claude) stehen nach der Ruhezeit vor den Erinnerungen */
+    private val RUHEZEIT_REIHENFOLGE = listOf(
+        KiDeutung.Art.FREIGABE, KiDeutung.Art.RUECKFRAGE, KiDeutung.Art.FERTIG, KiDeutung.Art.ERINNERUNG,
+    )
+
+    /** Wird in der Ruhezeit gemerkt und danach zusammengefasst. Fertigmeldungen zählen nur bei Claude. */
+    fun zaehltInRuhezeit(art: KiDeutung.Art, claude: Boolean): Boolean = when (art) {
         KiDeutung.Art.FREIGABE, KiDeutung.Art.RUECKFRAGE, KiDeutung.Art.ERINNERUNG -> true
-        KiDeutung.Art.NACHRICHT, KiDeutung.Art.FERTIG, KiDeutung.Art.HINWEIS -> false
+        KiDeutung.Art.FERTIG -> claude
+        KiDeutung.Art.NACHRICHT, KiDeutung.Art.HINWEIS -> false
     }
 
     /** Soll gongen: Schalter „nur bei Rückfragen und Freigaben“ aus, oder mindestens eine Art ist wichtig. */

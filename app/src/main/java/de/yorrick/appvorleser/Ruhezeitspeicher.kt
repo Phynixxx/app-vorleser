@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Dauerhafter Speicher für Freigaben, Rückfragen und Erinnerungen, die in der Ruhezeit kamen (nur App-Name, Art, Zeit, nie Text).
+ * Dauerhafter Speicher für das, was aus der Ruhezeit zusammengefasst wird (nur App-Name, Art, Zeit und ob Claude, nie Text).
  * Eigene SharedPreferences, älteste zuerst, höchstens [MAX] Einträge.
  */
 object Ruhezeitspeicher {
@@ -13,7 +13,7 @@ object Ruhezeitspeicher {
     private const val DATEI = "ruhezeit"
     private const val KEY = "eintraege"
 
-    data class Eintrag(val zeit: Long, val app: String, val art: KiDeutung.Art)
+    data class Eintrag(val zeit: Long, val app: String, val art: KiDeutung.Art, val claude: Boolean = false)
 
     /** Reine Logik: neuen Eintrag hinten anfügen, die ältesten über [max] hinaus verwerfen. */
     fun mitNeuem(alt: List<Eintrag>, neu: Eintrag, max: Int = MAX): List<Eintrag> = (alt + neu).takeLast(max)
@@ -46,7 +46,7 @@ object Ruhezeitspeicher {
                 } catch (e: IllegalArgumentException) {
                     return@mapNotNull null
                 }
-                Eintrag(o.getLong("zeit"), o.getString("app"), art)
+                Eintrag(o.getLong("zeit"), o.getString("app"), art, o.optBoolean("claude", false))
             }
         } catch (e: Exception) {
             emptyList()
@@ -56,7 +56,7 @@ object Ruhezeitspeicher {
     private fun schreiben(context: Context, eintraege: List<Eintrag>) {
         val array = JSONArray()
         eintraege.forEach {
-            array.put(JSONObject().put("zeit", it.zeit).put("app", it.app).put("art", it.art.name))
+            array.put(JSONObject().put("zeit", it.zeit).put("app", it.app).put("art", it.art.name).put("claude", it.claude))
         }
         prefs(context).edit().putString(KEY, array.toString()).apply()
     }

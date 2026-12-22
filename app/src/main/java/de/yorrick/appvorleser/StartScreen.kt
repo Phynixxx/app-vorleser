@@ -218,9 +218,24 @@ fun StartScreen(
                         SwitchRow(
                             shape = shape,
                             title = "Zusammenfassung danach",
-                            subtitle = "Nach der Ruhezeit einmal Freigaben, Rückfragen und Erinnerungen ansagen",
+                            subtitle = "Nach der Ruhezeit einmal Freigaben, Rückfragen, Erinnerungen und " +
+                                "Claudes Fertigmeldungen ansagen",
                             checked = settings.ruhezeitZusammenfassung,
                             onChange = settings::setRuhezeitZusammenfassung,
+                        )
+                    }
+                }
+                if (settings.quietEnabled && settings.ruhezeitZusammenfassung) {
+                    row { shape ->
+                        SwitchRow(
+                            shape = shape,
+                            title = "Morgenbericht von Claude",
+                            subtitle = "Nach der Ruhezeit kurz erzählen, was Claude erledigt hat und was ansteht (braucht KI)",
+                            checked = settings.morgenbericht,
+                            onChange = { on ->
+                                settings.setMorgenbericht(on)
+                                if (!on) Morgenberichtspeicher.leeren(context)
+                            },
                         )
                     }
                 }

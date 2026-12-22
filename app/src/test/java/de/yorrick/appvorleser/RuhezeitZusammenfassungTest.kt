@@ -10,7 +10,7 @@ import java.time.ZoneId
 
 class RuhezeitZusammenfassungTest {
 
-    private fun e(app: String, art: KiDeutung.Art) = Sammelansage.Eintrag(app, art, "")
+    private fun e(app: String, art: KiDeutung.Art) = Sammelansage.Eintrag(app, art, "", claude = app == "Claude")
 
     // Text
 
@@ -31,12 +31,25 @@ class RuhezeitZusammenfassungTest {
     }
 
     @Test
-    fun freigabeZaehltFertigNicht() {
+    fun fertigZaehltNurBeiClaude() {
+        assertTrue(Sammelansage.zaehltInRuhezeit(KiDeutung.Art.FERTIG, claude = true))
+        assertFalse(Sammelansage.zaehltInRuhezeit(KiDeutung.Art.FERTIG, claude = false))
+        assertFalse(Sammelansage.zaehltInRuhezeit(KiDeutung.Art.HINWEIS, claude = true))
+        assertNull(Sammelansage.ruhezeit(listOf(e("Build", KiDeutung.Art.FERTIG))))
         val satz = Sammelansage.ruhezeit(
-            listOf(e("Claude", KiDeutung.Art.RUECKFRAGE), e("Claude", KiDeutung.Art.FERTIG), e("Claude", KiDeutung.Art.FREIGABE)),
+            listOf(e("YAZIO", KiDeutung.Art.ERINNERUNG), e("YAZIO", KiDeutung.Art.ERINNERUNG), e("Claude", KiDeutung.Art.FERTIG)),
         )
-        assertEquals("Während der Ruhezeit: eine Freigabe von Claude und eine Rückfrage von Claude.", satz)
-        assertNull(Sammelansage.ruhezeit(listOf(e("Claude", KiDeutung.Art.FERTIG))))
+        assertEquals("Während der Ruhezeit: eine Fertigmeldung von Claude und zwei Erinnerungen von YAZIO.", satz)
+    }
+
+    @Test
+    fun zusatzsatzNurFuerAndereApps() {
+        val eintraege = listOf(
+            e("Claude", KiDeutung.Art.FREIGABE), e("Claude", KiDeutung.Art.FERTIG),
+            e("YAZIO", KiDeutung.Art.ERINNERUNG), e("YAZIO", KiDeutung.Art.ERINNERUNG),
+        )
+        assertEquals("Außerdem: zwei Erinnerungen von YAZIO.", Sammelansage.ausserdem(eintraege))
+        assertNull(Sammelansage.ausserdem(eintraege.filter { it.claude }))
     }
 
     @Test

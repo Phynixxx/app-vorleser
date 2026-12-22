@@ -106,7 +106,7 @@ fun SystemScreen(
                 ClickRow(
                     shape = shape,
                     title = "Version ${update.versionName}",
-                    subtitle = update.state.message ?: "Nach Updates suchen",
+                    subtitle = update.state.message.takeIf { update.state.release == null } ?: "Nach Updates suchen",
                     onClick = actions.checkUpdate,
                     enabled = phase != UpdateController.Phase.CHECKING &&
                         phase != UpdateController.Phase.DOWNLOADING,

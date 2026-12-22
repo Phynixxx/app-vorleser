@@ -429,6 +429,7 @@ private fun MainScreen(
     val context = LocalContext.current
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     val startScroll = rememberScrollState()
+    val zuletzt = remember { mutableStateOf<Verlauf.Eintrag?>(null) }
     // Als Name gespeichert, damit die Ansicht ein Neuerstellen der Activity übersteht
     var ansichtName by rememberSaveable { mutableStateOf(Ansicht.START.name) }
     val ansicht = Ansicht.valueOf(ansichtName)
@@ -482,8 +483,9 @@ private fun MainScreen(
             onOpenStimme = { ansichtName = Ansicht.STIMME.name },
             onOpenKi = { ansichtName = Ansicht.KI.name },
             onOpenSystem = { ansichtName = Ansicht.SYSTEM.name },
-            onOpenVerlauf = { ansichtName = Ansicht.VERLAUF.name },
+            onOpenVerlauf = { verlaufVonSystem = false; ansichtName = Ansicht.VERLAUF.name },
             resumeCount = resumeCount,
+            zuletzt = zuletzt,
         )
         Ansicht.APPS -> AppsScreen(
             settings = settings,

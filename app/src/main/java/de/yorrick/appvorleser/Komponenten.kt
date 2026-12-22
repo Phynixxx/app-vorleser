@@ -127,6 +127,7 @@ fun SettingsRow(
     trailing: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
     subtitleMaxLines: Int = Int.MAX_VALUE,
+    titleMaxLines: Int = Int.MAX_VALUE,
 ) {
     val gedaempft = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
     RowContainer(shape, modifier) {
@@ -139,6 +140,8 @@ fun SettingsRow(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (enabled) Color.Unspecified else gedaempft,
+                maxLines = titleMaxLines,
+                overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) {
                 Text(
@@ -197,6 +200,7 @@ fun ClickRow(
     trailing: (@Composable () -> Unit)? = { Chevron() },
     gedaempft: Boolean = !enabled,
     subtitleMaxLines: Int = Int.MAX_VALUE,
+    titleMaxLines: Int = Int.MAX_VALUE,
 ) {
     SettingsRow(
         shape = shape,
@@ -211,6 +215,7 @@ fun ClickRow(
         },
         enabled = !gedaempft,
         subtitleMaxLines = subtitleMaxLines,
+        titleMaxLines = titleMaxLines,
     )
 }
 

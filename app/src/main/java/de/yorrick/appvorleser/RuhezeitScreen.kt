@@ -110,7 +110,7 @@ fun RuhezeitScreen(settings: SettingsState, onBack: () -> Unit) {
                         settings.setMorgenbericht(on)
                         if (!on) Morgenberichtspeicher.leeren(context)
                     },
-                    enabled = an && zusammenfassung && kiBereit,
+                    enabled = an && zusammenfassung && (kiBereit || settings.morgenbericht),
                 )
             }
         }

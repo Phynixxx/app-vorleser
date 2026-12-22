@@ -18,8 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -41,9 +41,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -82,11 +81,13 @@ fun StartScreen(
     onOpenSystem: () -> Unit,
     onOpenVerlauf: () -> Unit,
     resumeCount: Int,
+    zuletzt: MutableState<Verlauf.Eintrag?>,
 ) {
     val context = LocalContext.current
     // Verbindung und Verlauf kommen live aus Flows; resumeCount lädt beim Zurückkehren in die App zusätzlich neu
     val verbunden by VorleserService.verbundenFlow.collectAsState()
-    var letzterEintrag by remember { mutableStateOf<Verlauf.Eintrag?>(null) }
+    // Der Stand liegt außerhalb, damit beim Zurückkehren von einer Unterseite nicht kurz „noch nichts“ erscheint
+    var letzterEintrag by zuletzt
     val verlaufVersion by Verlauf.version.collectAsState()
     LaunchedEffect(resumeCount, verlaufVersion) {
         letzterEintrag = withContext(Dispatchers.IO) { Verlauf.laden(context).firstOrNull() }
@@ -200,12 +201,13 @@ fun StartScreen(
                         title = "Zuletzt: ${letzterEintrag?.let { verlaufErgebnis(it) } ?: "noch nichts"}",
                         subtitle = letzterEintrag?.let { "${verlaufZeit(it.zeit)} · ${it.app}" },
                         onClick = onOpenVerlauf,
+                        titleMaxLines = 2,
                     )
                 }
             }
 
             SettingsGroup(Modifier.padding(top = 12.dp)) {
-                row { shape -> NavRow(shape, Icons.Filled.Menu, "Apps", appsInfo, onOpenApps) }
+                row { shape -> NavRow(shape, Icons.AutoMirrored.Filled.List, "Apps", appsInfo, onOpenApps) }
                 row { shape -> NavRow(shape, Icons.Filled.Notifications, "Ansagen", ansagenInfo, onOpenAnsagen) }
                 row { shape ->
                     NavRow(shape, Icons.Filled.DateRange, "Ruhezeit & Morgenbericht", ruhezeitInfo, onOpenRuhezeit)
@@ -220,12 +222,20 @@ fun StartScreen(
 
 /** Zeile der Übersicht: Icon im runden Feld, Titel, einzeilige Kurzinfo und Pfeil */
 @Composable
-private fun NavRow(shape: Shape, icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
+private fun NavRow(
+    shape: Shape,
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
+    onClick: () -> Unit,
+    titleMaxLines: Int = Int.MAX_VALUE,
+) {
     ClickRow(
         shape = shape,
         title = title,
         subtitle = subtitle,
         onClick = onClick,
+        titleMaxLines = titleMaxLines,
         subtitleMaxLines = 1,
         leading = {
             Box(
@@ -359,7 +369,7 @@ private fun StatusPill(text: String) {
 }
 
 @Composable
-private fun UpdateCard(update: UpdateUi, onInstall: () -> Unit) {
+internal fun UpdateCard(update: UpdateUi, onInstall: () -> Unit) {
     val state = update.state
     Card(
         modifier = Modifier

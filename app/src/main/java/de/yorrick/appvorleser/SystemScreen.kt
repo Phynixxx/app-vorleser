@@ -126,5 +126,8 @@ fun SystemScreen(
                 )
             }
         }
+        if (update.state.release != null) {
+            UpdateCard(update = update, onInstall = actions.installUpdate)
+        }
     }
 }

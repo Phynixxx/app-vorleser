@@ -12,7 +12,7 @@ Claude (`com.anthropic.claude`) ist standardmäßig ausgewählt.
 - Feste Regeln für Erinnerungen wie Wasser trinken, ganz ohne KI
 - Ruhezeiten mit Von/Bis
 - Zusammenfassung nach der Ruhezeit: Freigaben, Rückfragen, Erinnerungen und Claudes Fertigmeldungen werden gemerkt und einmal angesagt (beim Ende oder beim nächsten Entsperren)
-- Morgenbericht von Claude (braucht KI): kurz erzählt, was auf dich wartet, was erledigt ist und was ansteht. Die Claude-Texte werden nur in der Ruhezeit lokal gemerkt und danach gelöscht
+- Morgenbericht von Claude (braucht KI): kurz erzählt, was auf dich wartet, was erledigt ist und was ansteht. Die Claude-Texte werden nur in der Ruhezeit lokal gemerkt und danach gelöscht. Eigener Schalter, im Verlauf stehen davon nur Zahlen
 - Mehrere Benachrichtigungen kurz hintereinander werden zu einer Ansage zusammengefasst
 - Wählbare Sprach-Engine, Stimme und Sprechtempo
 - Update-Knopf für neue Versionen aus den GitHub-Releases, mit Fortschrittsbalken

@@ -44,6 +44,21 @@ object Sammelansage {
     /** Zusatz hinter dem Morgenbericht: nur die anderen Apps, denn Claude steckt schon im Bericht. */
     fun ausserdem(eintraege: List<Eintrag>): String? = ruhezeitSatz("Außerdem", eintraege.filterNot { it.claude })
 
+    /**
+     * Sicherung für den Morgenbericht: Wartet Claude mit einer Freigabe oder Rückfrage und [bericht] nennt diese Art nicht,
+     * kommt dieser Satz dazu. Beide Arten werden einzeln geprüft. Fehlt nichts, null.
+     */
+    fun offen(bericht: String, eintraege: List<Eintrag>): String? {
+        val fehlend = listOf(KiDeutung.Art.FREIGABE to "Freigabe", KiDeutung.Art.RUECKFRAGE to "Rückfrage")
+            .filterNot { (_, wort) -> bericht.contains(wort, ignoreCase = true) }
+            .map { (art, _) -> art to eintraege.count { it.claude && it.art == art } }
+            .filter { (_, anzahl) -> anzahl > 0 }
+        if (fehlend.isEmpty()) return null
+        val teile = fehlend.map { (art, anzahl) -> teil(art, anzahl, "Claude").removeSuffix(" von Claude") }
+        val einzahl = fehlend.sumOf { it.second } == 1
+        return "Offen ${if (einzahl) "ist" else "sind"} noch ${aufzaehlung(teile)} von Claude."
+    }
+
     private fun ruhezeitSatz(anfang: String, eintraege: List<Eintrag>): String? {
         val zaehlend = eintraege.filter { zaehltInRuhezeit(it.art, it.claude) }
         if (zaehlend.isEmpty()) return null

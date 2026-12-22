@@ -24,7 +24,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `Ruhezeit.kt` – prüft, ob gerade Ruhezeit ist, auch über Mitternacht, berechnet Ruhezeit-Ende und Verfall (reine Logik, hat Unit-Tests)
 - `Ruhezeitspeicher.kt` – merkt Rückfragen, Freigaben, Erinnerungen und Claudes Fertigmeldungen der Ruhezeit (App, Art, Zeit; eigene SharedPreferences, höchstens 50)
 - `Morgenberichtspeicher.kt` – merkt Claude-Meldungen der Ruhezeit mit Titel und Text für den Morgenbericht und baut die KI-Eingabe (eigene SharedPreferences, höchstens 30; hat Unit-Tests)
-- `RuhezeitReceiver.kt` – Alarm-Empfänger zum Ruhezeit-Ende, weckt die Zusammenfassung im Dienst
+- `RuhezeitReceiver.kt` – Alarm-Empfänger zum Ruhezeit-Ende, weckt die Zusammenfassung im Dienst und hält dabei höchstens 25 s wach (`goAsync`)
 - `Speaker.kt` – Sprachausgabe auf Deutsch, senkt währenddessen andere Audio-Wiedergabe ab, spielt optional einen Gong
   vor der Ansage (MediaPlayer im eigenen Prozess) und bricht die Ansage ab, wenn das Handy mit dem Display nach unten hingelegt wird
 - `tools/toene.py` – erzeugt die vier Gong-Töne selbst (numpy, ffmpeg); Ergebnis: `res/raw/gong_*.ogg`
@@ -40,7 +40,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `StartScreen.kt` – Startseite mit Statuskarte, Test-Ansage, Zugriffs- und Update-Karte sowie den Einstellungsgruppen
 - `AppsScreen.kt` – Seite „Apps“ mit Suche, Haken pro App und KI-Haken
 - `KiScreen.kt` – Seite „KI-Deutung“ mit Schalter, Schlüssel, Beispielen und Apps mit KI
-- `Verlauf.kt` – Verlauf der letzten 30 Benachrichtigungen angehakter Apps mit Ergebnis (eigene SharedPreferences, ohne Titel und Text; gespeichert wird nur der gesprochene Satz, der mit „Inhalt mit vorlesen“ bzw. „Thema nennen“ Inhalt bzw. Thema enthalten kann; Ringpuffer hat Unit-Tests)
+- `Verlauf.kt` – Verlauf der letzten 30 Benachrichtigungen angehakter Apps mit Ergebnis (eigene SharedPreferences, ohne Titel und Text; gespeichert wird nur der gesprochene Satz, der mit „Inhalt mit vorlesen“ bzw. „Thema nennen“ Inhalt bzw. Thema enthalten kann; beim Morgenbericht nur Metadaten, nie sein Text; Ringpuffer hat Unit-Tests)
 - `VerlaufScreen.kt` – Seite „Letzte Benachrichtigungen“ mit dem Verlauf, neueste zuerst
 
 ## GitHub, Versionen und Updates
@@ -72,6 +72,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - Standard ist ein Kurzhinweis. Bei Claude ohne „Inhalt mit vorlesen“ nur einer von vier festen Sätzen:
   „Claude braucht deine Freigabe.“, „Claude hat eine Rückfrage.“, „Claude ist fertig.“ oder „Hinweis von Claude.“.
   Ohne Chattitel, außer mit Schalter „Thema nennen“ (Standard aus, Entscheidung Yorrick). Der Inhalt kommt nur mit Schalter.
+  Bewusste Ausnahme ist der Morgenbericht: Er nennt Inhalte und hat dafür seinen eigenen Schalter.
 - Native Optik: Material 3, keine Web-Optik. Standard ist die App-Farbe Terrakotta, Dynamic Color (Farben vom Hintergrundbild) per Schalter.
 - KI-Deutung: Bei Claude klar unterscheiden zwischen „Claude braucht deine Freigabe“ (wartet auf Erlaubnis),
   „Claude hat eine Rückfrage“ (nachschauen), „Claude ist fertig“ (Aufgabe erledigt) und „Hinweis von Claude“ (nur Info).
@@ -85,7 +86,10 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
   Rückfragen, Freigaben und Erinnerungen werden gemerkt und nach dem Ende einmal zusammengefasst (Schalter, Standard an),
   beim Ende oder spätestens beim nächsten Entsperren. Bei Claude zählen auch Fertigmeldungen.
   Optionaler Morgenbericht von Claude (Schalter, Standard an, braucht KI-Haken): dafür werden Claude-Texte NUR in der
-  Ruhezeit lokal gemerkt und nach dem Bericht gelöscht.
+  Ruhezeit lokal gemerkt und nach dem Bericht gelöscht. Gemerkt wird nur, wenn KI, Schlüssel und KI-Haken da sind.
+  Im Verlauf stehen vom Bericht nur Metadaten (Anzahl Meldungen und Wörter). Scheitert die KI beim Alarm
+  vorübergehend (oder fehlt das Netz), wird einmal bis zum Entsperren verschoben, sonst kommt die kurze Zusammenfassung.
+  Claudes Rückfragen und Freigaben dürfen nie untergehen: nennt der Bericht sie nicht, wird ein fester Satz angehängt.
 - Sammelansage (Standard an): Benachrichtigungen innerhalb von 3 Sekunden ergeben eine gemeinsame Ansage,
   Freigaben und Rückfragen werden zuerst genannt. Eine einzelne Benachrichtigung wird normal angesagt.
 - Gemini Nano auf dem Gerät scheidet aus: Pixel 8 Pro nicht unterstützt, Hintergrundnutzung blockiert.

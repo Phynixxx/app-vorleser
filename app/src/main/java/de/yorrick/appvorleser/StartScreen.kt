@@ -181,6 +181,11 @@ fun StartScreen(
             }
 
             SectionTitle("Wann")
+            // Ohne Ruhezeit oder Zusammenfassung gibt es keinen Morgenbericht, gemerkte Texte dann sofort löschen
+            val setRuhezeit = { on: Boolean ->
+                settings.setQuietEnabled(on)
+                if (!on) Morgenberichtspeicher.leeren(context)
+            }
             SettingsGroup {
                 row { shape ->
                     SwitchRow(
@@ -202,12 +207,12 @@ fun StartScreen(
                             "In dieser Zeit wird nie vorgelesen"
                         },
                         modifier = Modifier.clickable(role = Role.Button) {
-                            if (settings.quietEnabled) openDialog = "quietStart" else settings.setQuietEnabled(true)
+                            if (settings.quietEnabled) openDialog = "quietStart" else setRuhezeit(true)
                         },
                         trailing = {
                             Switch(
                                 checked = settings.quietEnabled,
-                                onCheckedChange = settings::setQuietEnabled,
+                                onCheckedChange = setRuhezeit,
                                 modifier = Modifier.semantics { contentDescription = "Ruhezeiten" },
                             )
                         },
@@ -221,7 +226,10 @@ fun StartScreen(
                             subtitle = "Nach der Ruhezeit einmal Freigaben, Rückfragen, Erinnerungen und " +
                                 "Claudes Fertigmeldungen ansagen",
                             checked = settings.ruhezeitZusammenfassung,
-                            onChange = settings::setRuhezeitZusammenfassung,
+                            onChange = { on ->
+                                settings.setRuhezeitZusammenfassung(on)
+                                if (!on) Morgenberichtspeicher.leeren(context)
+                            },
                         )
                     }
                 }

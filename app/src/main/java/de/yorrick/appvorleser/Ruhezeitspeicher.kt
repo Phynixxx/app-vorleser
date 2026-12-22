@@ -46,7 +46,9 @@ object Ruhezeitspeicher {
                 } catch (e: IllegalArgumentException) {
                     return@mapNotNull null
                 }
-                Eintrag(o.getLong("zeit"), o.getString("app"), art, o.optBoolean("claude", false))
+                val app = o.getString("app")
+                // Ältere Einträge haben das Feld noch nicht
+                Eintrag(o.getLong("zeit"), app, art, o.optBoolean("claude", app == "Claude"))
             }
         } catch (e: Exception) {
             emptyList()

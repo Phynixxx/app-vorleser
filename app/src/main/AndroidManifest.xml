@@ -3,6 +3,8 @@
 
     <!-- Für die KI-Deutung über die kostenlose Gemini-Schnittstelle -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Ob beim Alarm zum Ruhezeit-Ende Netz für den Morgenbericht da ist -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Für den Update-Knopf: neue Versionen von GitHub installieren -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 

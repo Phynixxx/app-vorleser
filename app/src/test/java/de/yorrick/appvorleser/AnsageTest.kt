@@ -89,9 +89,9 @@ class AnsageTest {
     fun leermeldungenWerdenOhneKiErkannt() {
         val texte = listOf(
             "Nichts für dich zu tun, der nächste Check ist um 22:30.",
-            "Nichts zu tun für dich.", "Es gibt nichts zu tun.", "Nichts Neues.",
-            "Alles ruhig.", "Nächste Prüfung um 8 Uhr.", "Nächster Kontrollgang in einer Stunde.",
-            "Nothing to do.", "Nothing for you to do.", "Nothing new.", "Next check at 10:30 pm.",
+            "Nichts zu tun für dich.", "Es gibt nichts zu tun.",
+            "Alles ruhig.",
+            "Nothing to do.", "Nothing for you to do.",
             "Erledigt, nichts für dich zu tun.",
         )
         for (text in texte) {
@@ -109,13 +109,13 @@ class AnsageTest {
     }
 
     @Test
-    fun schwacheLeerlaufMusterWeichenEinerFertigmeldung() {
+    fun ohneKiBleibenNurEindeutigeSaetzeStill() {
         val c = Prefs.CLAUDE_PACKAGE
         fun art(text: String) = Ansage.artOhneKi("Chat", text, false, c)
-        assertEquals(KiDeutung.Art.LEERLAUF, art("Kontrollgang erledigt, nichts für dich zu tun"))
-        assertEquals(KiDeutung.Art.FERTIG, art("Build fertig, nächster Check um 22:30"))
-        assertEquals(KiDeutung.Art.FERTIG, art("Erledigt, keine Änderungen an der API nötig"))
-        assertEquals(KiDeutung.Art.LEERLAUF, art("Keine Änderungen, nächster Check um 23:30"))
+        assertEquals(KiDeutung.Art.HINWEIS, art("Sag Bescheid, ob ich mergen soll. Nächster Check um 15:00."))
+        assertEquals(KiDeutung.Art.HINWEIS, art("Keine Änderungen, nächster Check um 23:30."))
+        assertEquals(KiDeutung.Art.FERTIG, art("Build fertig, nächster Check um 22:30."))
+        assertEquals(KiDeutung.Art.LEERLAUF, art("Kontrollgang erledigt, nichts für dich zu tun."))
     }
 
     @Test
@@ -158,6 +158,11 @@ class AnsageTest {
             "Keine Fehler – Freigabe für den Deploy steht aus.",
             "No rush, approve when ready.",
             "Das geht nicht ohne Freigabe.",
+            "Bisher keine Freigabe für PR #12, nächster Check um 15:00.",
+            "Weiterhin keine Freigabe für PR #12, nächster Check um 15:00.",
+            "No approval yet on PR #12, next check at 14:00.",
+            "Keine Fehler - Freigabe für den Deploy steht aus.",
+            "No rush - approve when ready.",
         )) {
             assertEquals(text, KiDeutung.Art.FREIGABE, Ansage.rueckfrageSichern(KiDeutung.Art.LEERLAUF, "Chat", text))
         }
@@ -171,6 +176,8 @@ class AnsageTest {
             "Keinerlei Freigaben offen, nächster Check um 23:30.",
             "You don't need to approve anything, nothing to do.",
             "Keine offenen Freigaben, nichts für dich zu tun.",
+            "Keine Freigabe nötig, nichts für dich zu tun.",
+            "No approval needed, nothing to do.",
         )) {
             assertEquals(text, KiDeutung.Art.LEERLAUF, Ansage.rueckfrageSichern(KiDeutung.Art.LEERLAUF, "Chat", text))
         }

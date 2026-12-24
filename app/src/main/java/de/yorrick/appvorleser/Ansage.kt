@@ -82,15 +82,14 @@ object Ansage {
     }
 
     /**
-     * Sicherung für die KI-Deutung: Eine Leermeldung mit nicht verneintem Freigabe-Wort ist eine Freigabe,
-     * eine mit Frage eine Rückfrage. Beides bleibt nie stumm.
+     * Sicherung für die KI-Deutung: Eine Leermeldung mit Freigabe-Wort ist eine Freigabe, außer das Wort ist verneint
+     * und im selben Satzteil als erledigt oder nicht nötig beschrieben. Eine mit Frage ist eine Rückfrage.
      */
     fun rueckfrageSichern(art: KiDeutung.Art, title: String?, text: String?): KiDeutung.Art {
         if (art != KiDeutung.Art.LEERLAUF) return art
         val cleanText = clean(text)
         return when {
-            ohneVerneinung(SICHERUNG_MUSTER, cleanText, FREIGABE_VERNEINUNG, ::trotzdemOffen) ->
-                KiDeutung.Art.FREIGABE
+            ohneVerneinung(SICHERUNG_MUSTER, cleanText, FREIGABE_VERNEINUNG, NICHT_NOETIG) -> KiDeutung.Art.FREIGABE
             isQuestion(clean(title), cleanText) -> KiDeutung.Art.RUECKFRAGE
             else -> art
         }
@@ -153,7 +152,6 @@ object Ansage {
                 isQuestion(cleanTitle, cleanText) -> KiDeutung.Art.RUECKFRAGE
                 LEERLAUF_STARK.containsMatchIn(cleanText) -> KiDeutung.Art.LEERLAUF
                 istFertig(cleanText) -> KiDeutung.Art.FERTIG
-                LEERLAUF_SCHWACH.containsMatchIn(cleanText) -> KiDeutung.Art.LEERLAUF
                 else -> KiDeutung.Art.HINWEIS
             }
         }
@@ -185,14 +183,10 @@ object Ansage {
         "$VOR(?:fertig|erledigt|abgeschlossen|done|finished|completed|complete)$NACH",
         RegexOption.IGNORE_CASE,
     )
-    /** Starke Leerlauf-Muster gelten auch neben einem Fertig-Stichwort, schwache nur ohne. */
+    /** Nur eindeutige Sätze: ohne KI bleibt sonst lieber nichts stumm. Gilt auch neben einem Fertig-Stichwort. */
     private val LEERLAUF_STARK = Regex(
         "$VOR(?:nichts für dich zu tun|nichts zu tun für dich|gibt nichts zu tun|alles ruhig|" +
             "nothing to do|nothing for you to do)$NACH",
-        RegexOption.IGNORE_CASE,
-    )
-    private val LEERLAUF_SCHWACH = Regex(
-        "$VOR(?:nächste[rnm]? (?:check|prüfung|kontrollgang)|next check|nichts neues|nothing new)$NACH",
         RegexOption.IGNORE_CASE,
     )
     private val WORT = Regex("[\\p{L}']+")
@@ -201,32 +195,42 @@ object Ansage {
         VERNEINUNG + setOf("keine", "keinen", "keiner", "keinerlei", "no", "don't", "dont")
     /** „don't need to approve“: ohne „need to“ rückt die Verneinung in das Fenster aus zwei Wörtern */
     private val NEED_TO = Regex("(don't|dont|not|no) (?:need|have) to", RegexOption.IGNORE_CASE)
+    /** Grenzen eines Satzteils, der Bindestrich nur mit Leerzeichen auf beiden Seiten */
+    private val GRENZE = Regex("[.!?;:,–—]| - ")
+    /** Erledigt- oder Nicht-nötig-Hinweise, die eine verneinte Freigabe bestätigen */
+    private val NICHT_NOETIG = setOf(
+        "offen", "offene", "offenen", "ausstehend", "nötig", "erforderlich",
+        "open", "pending", "need", "needed", "required", "anything",
+    )
 
     /** Fertig-Stichwort ohne Verneinung („noch nicht fertig“, „not done“) in den zwei Wörtern davor */
     private fun istFertig(text: String): Boolean = ohneVerneinung(FERTIG_MUSTER, text, VERNEINUNG)
 
-    /** Nur für Freigaben: doppelte Verneinung („nicht ohne“) und „noch keine“ heißen, dass die Freigabe offen ist */
-    private fun trotzdemOffen(davor: List<String>): Boolean =
-        davor.lastOrNull() in setOf("ohne", "without") || davor.firstOrNull() in setOf("noch", "still")
-
     /**
-     * Mindestens ein Treffer von [muster], vor dem in den zwei Wörtern davor (im selben Satzteil) keine [verneinung]
-     * steht oder [ausnahme] die Verneinung aufhebt
+     * Mindestens ein Treffer von [muster], der nicht verneint ist. Verneint heißt: In den zwei Wörtern davor (im selben
+     * Satzteil) steht eine [verneinung]. Mit [bestaetigung] zählt die Verneinung nur, wenn im Satzteil vor oder hinter
+     * dem Treffer auch eines dieser Wörter steht.
      */
     private fun ohneVerneinung(
         muster: Regex,
         text: String,
         verneinung: Set<String>,
-        ausnahme: (List<String>) -> Boolean = { false },
+        bestaetigung: Set<String>? = null,
     ): Boolean {
         val t = text.replace('’', '\'')
         return muster.findAll(t).any { m ->
-            val vorher = t.substring(0, m.range.first)
-            val satz = vorher.substring(vorher.indexOfLast { it in ".!?;:,–—" } + 1).replace(NEED_TO, "$1")
-            val davor = WORT.findAll(satz).map { it.value.lowercase() }.toList().takeLast(2)
-            ausnahme(davor) || davor.none { it in verneinung }
+            val vor = t.substring(0, m.range.first).split(GRENZE).last()
+            val verneint = woerter(vor.replace(NEED_TO, "$1")).takeLast(2).any { it in verneinung }
+            if (!verneint || bestaetigung == null) {
+                !verneint
+            } else {
+                val nach = t.substring(m.range.last + 1).split(GRENZE).first()
+                (woerter(vor) + woerter(nach)).none { it in bestaetigung }
+            }
         }
     }
+
+    private fun woerter(s: String): List<String> = WORT.findAll(s).map { it.value.lowercase() }.toList()
 
     private fun isQuestion(cleanTitle: String, cleanText: String): Boolean =
         cleanText.contains('?') || cleanTitle.endsWith('?')

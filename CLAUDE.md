@@ -16,7 +16,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 
 ## Dateien
 - `VorleserService.kt` – NotificationListenerService, filtert und entscheidet, ob vorgelesen wird
-- `Ansage.kt` – einfache Ansage ohne KI, Erkennung von Rückfrage (über „?“), Freigabe und Fertig im Fallback ohne KI (Stichwörter nur im Text, Verneinung nur bei Fertig), Leerlauf-Erkennung ohne KI (starke Muster vor Fertig, schwache nur ohne Fertig-Stichwort; reine Logik, hat Unit-Tests). Ist auch der Fallback.
+- `Ansage.kt` – einfache Ansage ohne KI, Erkennung von Rückfrage (über „?“), Freigabe und Fertig im Fallback ohne KI (Stichwörter nur im Text, Verneinung nur bei Fertig), ohne KI nur Leermeldung bei eindeutigen Sätzen (nichts für dich zu tun …; reine Logik, hat Unit-Tests). Ist auch der Fallback.
 - `KiDeutung.kt` – deutet Benachrichtigungen über die kostenlose Gemini API (Modell gemini-3.1-flash-lite,
   Ersatz gemini-3.5-flash) und liefert Art (sieben: FREIGABE, RUECKFRAGE, ERINNERUNG, NACHRICHT, FERTIG, HINWEIS, LEERLAUF) plus Ansage und Feld `thema` als JSON
 - `Regeln.kt` – feste Regeln für typische Erinnerungen (Wasser, Essen, Medikamente), greifen vor der KI
@@ -83,8 +83,9 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - KI-Deutung: Bei Claude klar unterscheiden zwischen „Claude braucht deine Freigabe“ (wartet auf Erlaubnis),
   „Claude hat eine Rückfrage“ (nachschauen), „Claude ist fertig“ (Aufgabe erledigt) und „Hinweis von Claude“ (nur Info).
   Freigabe und Fertig gibt es nur bei Claude; bei anderen Apps werden sie Rückfrage und Hinweis. Erinnerungen anderer Apps (z. B. Yazio, Wasser) als freundliche Erinnerung.
-  Leermeldung gibt es nur bei Claude, sie wird nie gesprochen. Die KI-Sicherung macht daraus bei nicht verneintem
-  Freigabe-Wort FREIGABE, bei „?“ RUECKFRAGE.
+  Leermeldung gibt es nur bei Claude, sie wird nie gesprochen. Die KI-Sicherung macht daraus bei einem
+  Freigabe-Wort FREIGABE (außer es ist verneint und im selben Satzteil mit „offen“, „nötig“ o. Ä. beschrieben, z. B.
+  „keine Freigabe nötig“), bei „?“ RUECKFRAGE.
   Ohne Internet, ohne Schlüssel oder bei Fehlern immer die einfache Ansage aus `Ansage.kt`.
 - Der Gemini-Schlüssel liegt nur in den SharedPreferences auf dem Handy, nie im Code oder Repo.
 - KI nur für Apps mit KI-Haken (Standard: nur Claude). Andere Apps gehen nie an Google, solange der Haken fehlt.

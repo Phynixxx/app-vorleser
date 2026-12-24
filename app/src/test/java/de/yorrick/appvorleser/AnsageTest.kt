@@ -89,10 +89,10 @@ class AnsageTest {
     fun leermeldungenWerdenOhneKiErkannt() {
         val texte = listOf(
             "Nichts für dich zu tun, der nächste Check ist um 22:30.",
-            "Nichts zu tun.", "Nichts Neues.", "Keine Änderungen seit eben.", "Keine neuen Meldungen.",
+            "Nichts zu tun für dich.", "Es gibt nichts zu tun.", "Nichts Neues.",
             "Alles ruhig.", "Nächste Prüfung um 8 Uhr.", "Nächster Kontrollgang in einer Stunde.",
-            "Nothing to do.", "Nothing new.", "No changes.", "Next check at 10:30 pm.",
-            "Erledigt, nichts zu tun.",
+            "Nothing to do.", "Nothing for you to do.", "Nothing new.", "Next check at 10:30 pm.",
+            "Erledigt, nichts für dich zu tun.",
         )
         for (text in texte) {
             assertEquals(text, KiDeutung.Art.LEERLAUF, Ansage.artOhneKi("Chat", text, false, Prefs.CLAUDE_PACKAGE))
@@ -112,10 +112,29 @@ class AnsageTest {
     fun schwacheLeerlaufMusterWeichenEinerFertigmeldung() {
         val c = Prefs.CLAUDE_PACKAGE
         fun art(text: String) = Ansage.artOhneKi("Chat", text, false, c)
-        assertEquals(KiDeutung.Art.LEERLAUF, art("Kontrollgang erledigt, nichts zu tun"))
+        assertEquals(KiDeutung.Art.LEERLAUF, art("Kontrollgang erledigt, nichts für dich zu tun"))
         assertEquals(KiDeutung.Art.FERTIG, art("Build fertig, nächster Check um 22:30"))
         assertEquals(KiDeutung.Art.FERTIG, art("Erledigt, keine Änderungen an der API nötig"))
         assertEquals(KiDeutung.Art.LEERLAUF, art("Keine Änderungen, nächster Check um 23:30"))
+    }
+
+    @Test
+    fun grenzfaelleSindKeinLeerlauf() {
+        val c = Prefs.CLAUDE_PACKAGE
+        fun art(text: String) = Ansage.artOhneKi("Chat", text, false, c)
+        assertEquals(KiDeutung.Art.FERTIG, art("Fertig. Der Absturz hatte nichts zu tun mit deinem Code."))
+        assertEquals(KiDeutung.Art.HINWEIS, art("Ich habe leider nichts für dich gefunden."))
+        assertEquals(KiDeutung.Art.HINWEIS, art("Ich habe keine Änderungen gemacht. Du musst den Schlüssel neu setzen."))
+    }
+
+    @Test
+    fun leermeldungMitFreigabeWortWirdFreigabe() {
+        val leer = KiDeutung.Art.LEERLAUF
+        assertEquals(
+            KiDeutung.Art.FREIGABE,
+            Ansage.rueckfrageSichern(leer, "Chat", "Nichts zu tun – PR #12 wartet noch auf dein Approve."),
+        )
+        assertEquals(leer, Ansage.rueckfrageSichern(leer, "Chat", "Keine offenen Freigaben, nichts für dich zu tun."))
     }
 
     @Test

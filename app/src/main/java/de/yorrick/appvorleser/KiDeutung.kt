@@ -53,9 +53,9 @@ object KiDeutung {
         - FREIGABE: Nur für Claude. Claude wartet auf die Erlaubnis oder Zustimmung des Nutzers für eine Aktion
           (Werkzeug, Befehl, Datei ändern, Zugriff, Allow, Erlauben, Approve, Genehmigen) und kann ohne sie nicht weiter.
         - RUECKFRAGE: Jemand wartet auf eine Antwort oder Entscheidung. Der Nutzer sollte nachschauen.
-        - LEERLAUF: Nur für Claude. Claude meldet nur, dass es nichts zu tun oder nichts Neues gibt, oder nennt nur den
-          nächsten geplanten Check, zum Beispiel ein Kontroll- oder Statuslauf ohne Befund. Es gibt kein Ergebnis und
-          keine Aufgabe für den Nutzer.
+        - LEERLAUF: Nur für Claude. Claude meldet ausschließlich, dass es nichts zu tun oder nichts Neues gibt, oder wann
+          der nächste Check ist, zum Beispiel ein Kontroll- oder Statuslauf ohne Befund. Es gibt kein Ergebnis und
+          keine Aufgabe für den Nutzer. Im Zweifel nicht LEERLAUF.
         - FERTIG: Nur für Claude. Claude hat konkrete Arbeit erledigt und das Ergebnis liegt vor, zum Beispiel gebaut,
           geändert, erstellt, recherchiert oder eine inhaltliche Antwort gegeben, und es ist keine Frage offen.
           Dass eine Antwort zu Ende ist, reicht allein nicht.
@@ -70,8 +70,8 @@ object KiDeutung {
         2. RUECKFRAGE, wenn Claude eine Frage stellt oder eine Entscheidung braucht, auch wenn die Antwort sonst
            fertig ist: Beginne mit „Claude hat eine Rückfrage“ und nenne kurz das Thema.
            Enthält eine Claude-Antwort eine Frage an den Nutzer, ist sie RUECKFRAGE, nicht FERTIG.
-        3. LEERLAUF, wenn es weder ein Ergebnis noch eine Aufgabe für den Nutzer gibt. Die Ansage wird nicht
-           vorgelesen, halte sie ganz kurz.
+        3. LEERLAUF nur, wenn Claude ausschließlich meldet, dass es nichts zu tun oder nichts Neues gibt oder wann der
+           nächste Check ist. Im Zweifel nicht LEERLAUF. Die Ansage wird nicht vorgelesen, halte sie ganz kurz.
         4. FERTIG, wenn konkrete Arbeit erledigt ist und keine Frage offen ist: Beginne mit „Claude ist fertig“
            und nenne kurz das Thema.
         5. Sonst HINWEIS: Beginne mit „Hinweis von Claude“ und nenne kurz das Thema.

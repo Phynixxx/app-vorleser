@@ -238,11 +238,17 @@ class MainActivity : ComponentActivity() {
         Thread {
             val (sentence, status, gong) = try {
                 val result = KiDeutung.deute(key, "Claude", claude, title, text, readContent)
-                val art = Ansage.artFuer(claude, result.art, readContent)
+                val gedeutet = Ansage.artFuer(claude, result.art, readContent)
+                val art = Ansage.rueckfrageSichern(gedeutet, title, text)
+                val ansage = if (art != gedeutet) {
+                    Ansage.fromKi(claude, art, "", false)
+                } else {
+                    Ansage.fromKi(claude, art, result.ansage, readContent)
+                }
                 val thema = Ansage.thema(claude, readContent, prefs.claudeThema, true, result.thema, title, "Claude")
                 Triple(
-                    Ansage.mitThema(Ansage.fromKi(claude, art, result.ansage, readContent), thema),
-                    "KI funktioniert: als ${result.art.label} erkannt (${result.modell}).",
+                    Ansage.mitThema(ansage, thema),
+                    "KI funktioniert: als ${art.label} erkannt (${result.modell}).",
                     Sammelansage.mitGong(prefs.gongNurWichtig, listOf(art)),
                 )
             } catch (e: Exception) {

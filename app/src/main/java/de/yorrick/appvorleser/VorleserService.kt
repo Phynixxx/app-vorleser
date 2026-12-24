@@ -249,6 +249,7 @@ class VorleserService : NotificationListenerService() {
             aiKey = prefs.geminiKey.takeIf { prefs.aiEnabled && it.isNotBlank() && sbn.packageName in prefs.aiPackages },
         )
         val batchEnabled = prefs.batchEnabled
+        val key = sbn.key
 
         executor.execute {
             try {
@@ -262,6 +263,8 @@ class VorleserService : NotificationListenerService() {
                 // Leermeldungen: nie sprechen, nicht sammeln, nicht für Ruhezeit oder Morgenbericht merken
                 if (eintrag.art == KiDeutung.Art.LEERLAUF) {
                     protokoll(appName, "Nicht gesprochen (nichts zu tun)", "erkannt als ${eintrag.art.label} · $info")
+                    // Nichts angesagt: ein späteres stilles Update desselben Keys darf nicht als „Stilles Update“ wegfallen
+                    mainHandler.post { recentKeys.remove(key) }
                 } else if (sammelnInRuhezeit) {
                     morgenberichtMerken(auftrag, eintrag.art, now)
                     ruhezeitMerken(eintrag, auftrag.packageName == Prefs.CLAUDE_PACKAGE, appName, info, now)
@@ -322,8 +325,14 @@ class VorleserService : NotificationListenerService() {
                 null
             }
             if (result != null) {
-                val art = Ansage.rueckfrageSichern(Ansage.artFuer(a.packageName, result.art, a.readContent), a.title, a.text)
-                val ansage = Ansage.fromKi(a.packageName, art, result.ansage, a.readContent)
+                val gedeutet = Ansage.artFuer(a.packageName, result.art, a.readContent)
+                val art = Ansage.rueckfrageSichern(gedeutet, a.title, a.text)
+                // Greift die Sicherung, passt Geminis Leerlauf-Satz nicht: dann der feste Satz
+                val ansage = if (art != gedeutet) {
+                    Ansage.fromKi(a.packageName, art, "", false)
+                } else {
+                    Ansage.fromKi(a.packageName, art, result.ansage, a.readContent)
+                }
                 val thema = Ansage.thema(a.packageName, a.readContent, a.thema, true, result.thema, a.title, a.appName)
                 return Sammelansage.Eintrag(a.appName, art, Ansage.mitThema(ansage, thema))
             }
@@ -351,6 +360,7 @@ class VorleserService : NotificationListenerService() {
         val arten = batch.map { it.art }
         batch.clear()
         batchInfo.clear()
+        if (sentence.isEmpty()) return
         speakOnMain(sentence, infos, sammelansage = true, arten = arten)
     }
 

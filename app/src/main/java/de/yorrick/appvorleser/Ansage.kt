@@ -81,9 +81,19 @@ object Ansage {
         }
     }
 
-    /** Sicherung für die KI-Deutung: Eine Leermeldung mit Frage ist eine Rückfrage, Rückfragen bleiben nie stumm. */
-    fun rueckfrageSichern(art: KiDeutung.Art, title: String?, text: String?): KiDeutung.Art =
-        if (art == KiDeutung.Art.LEERLAUF && isQuestion(clean(title), clean(text))) KiDeutung.Art.RUECKFRAGE else art
+    /**
+     * Sicherung für die KI-Deutung: Eine Leermeldung mit nicht verneintem Freigabe-Wort ist eine Freigabe,
+     * eine mit Frage eine Rückfrage. Beides bleibt nie stumm.
+     */
+    fun rueckfrageSichern(art: KiDeutung.Art, title: String?, text: String?): KiDeutung.Art {
+        if (art != KiDeutung.Art.LEERLAUF) return art
+        val cleanText = clean(text)
+        return when {
+            ohneVerneinung(FREIGABE_MUSTER, cleanText, FREIGABE_VERNEINUNG) -> KiDeutung.Art.FREIGABE
+            isQuestion(clean(title), cleanText) -> KiDeutung.Art.RUECKFRAGE
+            else -> art
+        }
+    }
 
     /** Hängt das Thema an den festen Satz: „Claude hat eine Rückfrage.“ wird „Claude hat eine Rückfrage, Thema X.“ */
     fun mitThema(satz: String, thema: String?): String =
@@ -167,22 +177,27 @@ object Ansage {
     )
     /** Starke Leerlauf-Muster gelten auch neben einem Fertig-Stichwort, schwache nur ohne. */
     private val LEERLAUF_STARK = Regex(
-        "$VOR(?:nichts zu tun|nichts für dich|nichts neues|alles ruhig|nothing to do|nothing new)$NACH",
+        "$VOR(?:nichts für dich zu tun|nichts zu tun für dich|gibt nichts zu tun|alles ruhig|" +
+            "nothing to do|nothing for you to do)$NACH",
         RegexOption.IGNORE_CASE,
     )
     private val LEERLAUF_SCHWACH = Regex(
-        "$VOR(?:keine änderungen|keine neuen|nächste[rnm]? (?:check|prüfung|kontrollgang)|no changes|next check)$NACH",
+        "$VOR(?:nächste[rnm]? (?:check|prüfung|kontrollgang)|next check|nichts neues|nothing new)$NACH",
         RegexOption.IGNORE_CASE,
     )
     private val WORT = Regex("[\\p{L}']+")
     private val VERNEINUNG = setOf("nicht", "kein", "not", "isn't")
+    private val FREIGABE_VERNEINUNG = VERNEINUNG + setOf("keine", "keinen", "keiner", "no")
 
     /** Fertig-Stichwort ohne Verneinung („noch nicht fertig“, „not done“) in den zwei Wörtern davor */
-    private fun istFertig(text: String): Boolean {
+    private fun istFertig(text: String): Boolean = ohneVerneinung(FERTIG_MUSTER, text, VERNEINUNG)
+
+    /** Mindestens ein Treffer von [muster], vor dem in den zwei Wörtern davor keine [verneinung] steht */
+    private fun ohneVerneinung(muster: Regex, text: String, verneinung: Set<String>): Boolean {
         val t = text.replace('’', '\'')
-        return FERTIG_MUSTER.findAll(t).any { m ->
+        return muster.findAll(t).any { m ->
             val davor = WORT.findAll(t.substring(0, m.range.first)).map { it.value.lowercase() }.toList().takeLast(2)
-            davor.none { it in VERNEINUNG }
+            davor.none { it in verneinung }
         }
     }
 

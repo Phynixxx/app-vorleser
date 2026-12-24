@@ -89,7 +89,7 @@ object Ansage {
         if (art != KiDeutung.Art.LEERLAUF) return art
         val cleanText = clean(text)
         return when {
-            ohneVerneinung(FREIGABE_MUSTER, cleanText, FREIGABE_VERNEINUNG) -> KiDeutung.Art.FREIGABE
+            ohneVerneinung(SICHERUNG_MUSTER, cleanText, FREIGABE_VERNEINUNG) -> KiDeutung.Art.FREIGABE
             isQuestion(clean(title), cleanText) -> KiDeutung.Art.RUECKFRAGE
             else -> art
         }
@@ -148,7 +148,7 @@ object Ansage {
         if (packageName == Prefs.CLAUDE_PACKAGE) {
             // Stichwörter nur im Text, der Chattitel heißt oft „Freigabe-Logik“ o. Ä.
             return when {
-                FREIGABE_MUSTER.containsMatchIn(cleanText) -> KiDeutung.Art.FREIGABE
+                ohneVerneinung(FREIGABE_MUSTER, cleanText, FREIGABE_VERNEINUNG) -> KiDeutung.Art.FREIGABE
                 isQuestion(cleanTitle, cleanText) -> KiDeutung.Art.RUECKFRAGE
                 LEERLAUF_STARK.containsMatchIn(cleanText) -> KiDeutung.Art.LEERLAUF
                 istFertig(cleanText) -> KiDeutung.Art.FERTIG
@@ -171,6 +171,15 @@ object Ansage {
         "$VOR(?:freigab|freigeb|erlaub|genehmig|zustimm|berechtig|(?:allow|approve|approval|permission)$NACH)",
         RegexOption.IGNORE_CASE,
     )
+    /**
+     * Enger als [FREIGABE_MUSTER], für die Sicherung einer KI-Leermeldung: ohne „berechtig“ und ohne Partizipien
+     * („erlaubt“, „genehmigt“).
+     */
+    private val SICHERUNG_MUSTER = Regex(
+        "$VOR(?:freigab|freigeb|zustimm|(?:erlaub|genehmig)(?!(?:t|te|ten|tes|ter)$NACH)|" +
+            "(?:allow|approve|approval|permission)$NACH)",
+        RegexOption.IGNORE_CASE,
+    )
     private val FERTIG_MUSTER = Regex(
         "$VOR(?:fertig|erledigt|abgeschlossen|done|finished|completed|complete)$NACH",
         RegexOption.IGNORE_CASE,
@@ -187,16 +196,21 @@ object Ansage {
     )
     private val WORT = Regex("[\\p{L}']+")
     private val VERNEINUNG = setOf("nicht", "kein", "not", "isn't")
-    private val FREIGABE_VERNEINUNG = VERNEINUNG + setOf("keine", "keinen", "keiner", "no")
+    private val FREIGABE_VERNEINUNG =
+        VERNEINUNG + setOf("keine", "keinen", "keiner", "keinerlei", "no", "don't", "dont")
+    /** „don't need to approve“: ohne „need to“ rückt die Verneinung in das Fenster aus zwei Wörtern */
+    private val NEED_TO = Regex("(don't|dont|not|no) (?:need|have) to", RegexOption.IGNORE_CASE)
 
     /** Fertig-Stichwort ohne Verneinung („noch nicht fertig“, „not done“) in den zwei Wörtern davor */
     private fun istFertig(text: String): Boolean = ohneVerneinung(FERTIG_MUSTER, text, VERNEINUNG)
 
-    /** Mindestens ein Treffer von [muster], vor dem in den zwei Wörtern davor keine [verneinung] steht */
+    /** Mindestens ein Treffer von [muster], vor dem in den zwei Wörtern davor (im selben Satz) keine [verneinung] steht */
     private fun ohneVerneinung(muster: Regex, text: String, verneinung: Set<String>): Boolean {
         val t = text.replace('’', '\'')
         return muster.findAll(t).any { m ->
-            val davor = WORT.findAll(t.substring(0, m.range.first)).map { it.value.lowercase() }.toList().takeLast(2)
+            val vorher = t.substring(0, m.range.first)
+            val satz = vorher.substring(vorher.indexOfLast { it in ".!?;:" } + 1).replace(NEED_TO, "$1")
+            val davor = WORT.findAll(satz).map { it.value.lowercase() }.toList().takeLast(2)
             davor.none { it in verneinung }
         }
     }

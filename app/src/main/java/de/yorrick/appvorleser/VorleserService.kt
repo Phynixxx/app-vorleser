@@ -260,19 +260,20 @@ class VorleserService : NotificationListenerService() {
                     protokoll(appName, "Deutung fehlgeschlagen, einfache Ansage", e.javaClass.simpleName)
                     einfacheAnsage(auftrag)
                 }
+                val vermerkt = if (eintrag.gesichert) "KI: Leermeldung, gesichert · $info" else info
                 // Leermeldungen: nie sprechen, nicht sammeln, nicht für Ruhezeit oder Morgenbericht merken
                 if (eintrag.art == KiDeutung.Art.LEERLAUF) {
                     protokoll(appName, "Nicht gesprochen (nichts zu tun)", "erkannt als ${eintrag.art.label} · $info")
                     // Nichts angesagt: ein späteres stilles Update desselben Keys darf nicht als „Stilles Update“ wegfallen
-                    mainHandler.post { recentKeys.remove(key) }
+                    mainHandler.post { if (recentKeys[key] == now) recentKeys.remove(key) }
                 } else if (sammelnInRuhezeit) {
                     morgenberichtMerken(auftrag, eintrag.art, now)
-                    ruhezeitMerken(eintrag, auftrag.packageName == Prefs.CLAUDE_PACKAGE, appName, info, now)
+                    ruhezeitMerken(eintrag, auftrag.packageName == Prefs.CLAUDE_PACKAGE, appName, vermerkt, now)
                 } else if (batchEnabled) {
                     batch.add(eintrag)
-                    batchInfo.add(appName to info)
+                    batchInfo.add(appName to vermerkt)
                 } else {
-                    speakOnMain(eintrag.ansage, listOf(appName to info), sammelansage = false, arten = listOf(eintrag.art))
+                    speakOnMain(eintrag.ansage, listOf(appName to vermerkt), sammelansage = false, arten = listOf(eintrag.art))
                 }
             } catch (t: Throwable) {
                 protokoll(appName, "Deutung fehlgeschlagen", t.javaClass.simpleName + ": " + (t.message ?: "").take(100))
@@ -334,7 +335,7 @@ class VorleserService : NotificationListenerService() {
                     Ansage.fromKi(a.packageName, art, result.ansage, a.readContent)
                 }
                 val thema = Ansage.thema(a.packageName, a.readContent, a.thema, true, result.thema, a.title, a.appName)
-                return Sammelansage.Eintrag(a.appName, art, Ansage.mitThema(ansage, thema))
+                return Sammelansage.Eintrag(a.appName, art, Ansage.mitThema(ansage, thema), gesichert = art != gedeutet)
             }
         }
         return einfacheAnsage(a)
@@ -360,7 +361,10 @@ class VorleserService : NotificationListenerService() {
         val arten = batch.map { it.art }
         batch.clear()
         batchInfo.clear()
-        if (sentence.isEmpty()) return
+        if (sentence.isEmpty()) {
+            infos.forEach { (app, info) -> protokoll(app, "Nicht gesprochen (leere Ansage)", info) }
+            return
+        }
         speakOnMain(sentence, infos, sammelansage = true, arten = arten)
     }
 

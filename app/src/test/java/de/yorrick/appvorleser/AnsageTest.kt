@@ -138,6 +138,48 @@ class AnsageTest {
     }
 
     @Test
+    fun sicherungErkenntOffeneFreigaben() {
+        for (text in listOf(
+            "Keine Fehler. Freigabe für den Deploy steht noch aus.",
+            "No issues. Approve the PR when ready.",
+            "Kein Befund. Genehmige bitte den Deploy.",
+            "Nichts zu tun – PR #12 wartet noch auf dein Approve.",
+        )) {
+            assertEquals(text, KiDeutung.Art.FREIGABE, Ansage.rueckfrageSichern(KiDeutung.Art.LEERLAUF, "Chat", text))
+        }
+    }
+
+    @Test
+    fun sicherungLaesstErledigteOderVerneinteFreigabenStill() {
+        for (text in listOf(
+            "Nichts für dich zu tun. Alle PRs sind genehmigt.",
+            "Berechtigungen ok, nichts für dich zu tun.",
+            "Keinerlei Freigaben offen, nächster Check um 23:30.",
+            "You don't need to approve anything, nothing to do.",
+            "Keine offenen Freigaben, nichts für dich zu tun.",
+        )) {
+            assertEquals(text, KiDeutung.Art.LEERLAUF, Ansage.rueckfrageSichern(KiDeutung.Art.LEERLAUF, "Chat", text))
+        }
+    }
+
+    @Test
+    fun ohneIstKeineVerneinung() {
+        val text = "Ich kann ohne deine Freigabe nicht weiter."
+        assertEquals(KiDeutung.Art.FREIGABE, Ansage.rueckfrageSichern(KiDeutung.Art.LEERLAUF, "Chat", text))
+        assertEquals(KiDeutung.Art.FREIGABE, Ansage.artOhneKi("Chat", text, false, Prefs.CLAUDE_PACKAGE))
+    }
+
+    @Test
+    fun verneinungEndetAmSatzzeichen() {
+        val c = Prefs.CLAUDE_PACKAGE
+        assertEquals(KiDeutung.Art.FERTIG, Ansage.artOhneKi("Chat", "Kein Fehler. Fertig.", false, c))
+        assertEquals(
+            KiDeutung.Art.LEERLAUF,
+            Ansage.artOhneKi("Chat", "Keine offenen Freigaben, nichts für dich zu tun.", false, c),
+        )
+    }
+
+    @Test
     fun leermeldungMitFrageWirdRueckfrage() {
         val leer = KiDeutung.Art.LEERLAUF
         assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.rueckfrageSichern(leer, "Chat", "Nichts Neues. Soll ich aufhören?"))

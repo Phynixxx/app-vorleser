@@ -6,7 +6,14 @@ package de.yorrick.appvorleser
  */
 object Sammelansage {
 
-    data class Eintrag(val appName: String, val art: KiDeutung.Art, val ansage: String, val claude: Boolean = false)
+    /** [gesichert]: Die KI meldete eine Leermeldung, die Sicherung hat die Art geändert (Vermerk im Verlauf). */
+    data class Eintrag(
+        val appName: String,
+        val art: KiDeutung.Art,
+        val ansage: String,
+        val claude: Boolean = false,
+        val gesichert: Boolean = false,
+    )
 
     /**
      * @param mitInhalt true, wenn „Inhalt mit vorlesen“ an ist: dann folgen auf den Sammelsatz die einzelnen Ansagen

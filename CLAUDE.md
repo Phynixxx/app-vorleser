@@ -16,7 +16,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 
 ## Dateien
 - `VorleserService.kt` – NotificationListenerService, filtert und entscheidet, ob vorgelesen wird
-- `Ansage.kt` – einfache Ansage ohne KI, Erkennung von Rückfrage (über „?“), Freigabe und Fertig im Fallback ohne KI (Stichwörter nur im Text, mit Verneinung), Leerlauf-Erkennung ohne KI (starke Muster vor Fertig, schwache nur ohne Fertig-Stichwort; reine Logik, hat Unit-Tests). Ist auch der Fallback.
+- `Ansage.kt` – einfache Ansage ohne KI, Erkennung von Rückfrage (über „?“), Freigabe und Fertig im Fallback ohne KI (Stichwörter nur im Text, Verneinung nur bei Fertig), Leerlauf-Erkennung ohne KI (starke Muster vor Fertig, schwache nur ohne Fertig-Stichwort; reine Logik, hat Unit-Tests). Ist auch der Fallback.
 - `KiDeutung.kt` – deutet Benachrichtigungen über die kostenlose Gemini API (Modell gemini-3.1-flash-lite,
   Ersatz gemini-3.5-flash) und liefert Art (sieben: FREIGABE, RUECKFRAGE, ERINNERUNG, NACHRICHT, FERTIG, HINWEIS, LEERLAUF) plus Ansage und Feld `thema` als JSON
 - `Regeln.kt` – feste Regeln für typische Erinnerungen (Wasser, Essen, Medikamente), greifen vor der KI

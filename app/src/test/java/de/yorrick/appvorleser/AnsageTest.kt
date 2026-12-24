@@ -150,6 +150,20 @@ class AnsageTest {
     }
 
     @Test
+    fun sicherungErkenntNochOffeneUndDoppeltVerneinteFreigaben() {
+        for (text in listOf(
+            "Noch keine Freigabe für PR #12, nächster Check um 15:00.",
+            "Still no approval on PR #12, next check at 14:00.",
+            "Kein Fehler, Freigabe steht aus.",
+            "Keine Fehler – Freigabe für den Deploy steht aus.",
+            "No rush, approve when ready.",
+            "Das geht nicht ohne Freigabe.",
+        )) {
+            assertEquals(text, KiDeutung.Art.FREIGABE, Ansage.rueckfrageSichern(KiDeutung.Art.LEERLAUF, "Chat", text))
+        }
+    }
+
+    @Test
     fun sicherungLaesstErledigteOderVerneinteFreigabenStill() {
         for (text in listOf(
             "Nichts für dich zu tun. Alle PRs sind genehmigt.",
@@ -173,8 +187,10 @@ class AnsageTest {
     fun verneinungEndetAmSatzzeichen() {
         val c = Prefs.CLAUDE_PACKAGE
         assertEquals(KiDeutung.Art.FERTIG, Ansage.artOhneKi("Chat", "Kein Fehler. Fertig.", false, c))
+        assertEquals(KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Chat", "noch nicht fertig", false, c))
+        // Ohne KI zählt jedes Freigabe-Wort, eine verlorene Freigabe wäre schlimmer als eine falsche
         assertEquals(
-            KiDeutung.Art.LEERLAUF,
+            KiDeutung.Art.FREIGABE,
             Ansage.artOhneKi("Chat", "Keine offenen Freigaben, nichts für dich zu tun.", false, c),
         )
     }

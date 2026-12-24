@@ -89,7 +89,8 @@ object Ansage {
         if (art != KiDeutung.Art.LEERLAUF) return art
         val cleanText = clean(text)
         return when {
-            ohneVerneinung(SICHERUNG_MUSTER, cleanText, FREIGABE_VERNEINUNG) -> KiDeutung.Art.FREIGABE
+            ohneVerneinung(SICHERUNG_MUSTER, cleanText, FREIGABE_VERNEINUNG, ::trotzdemOffen) ->
+                KiDeutung.Art.FREIGABE
             isQuestion(clean(title), cleanText) -> KiDeutung.Art.RUECKFRAGE
             else -> art
         }
@@ -148,7 +149,7 @@ object Ansage {
         if (packageName == Prefs.CLAUDE_PACKAGE) {
             // Stichwörter nur im Text, der Chattitel heißt oft „Freigabe-Logik“ o. Ä.
             return when {
-                ohneVerneinung(FREIGABE_MUSTER, cleanText, FREIGABE_VERNEINUNG) -> KiDeutung.Art.FREIGABE
+                FREIGABE_MUSTER.containsMatchIn(cleanText) -> KiDeutung.Art.FREIGABE
                 isQuestion(cleanTitle, cleanText) -> KiDeutung.Art.RUECKFRAGE
                 LEERLAUF_STARK.containsMatchIn(cleanText) -> KiDeutung.Art.LEERLAUF
                 istFertig(cleanText) -> KiDeutung.Art.FERTIG
@@ -204,14 +205,26 @@ object Ansage {
     /** Fertig-Stichwort ohne Verneinung („noch nicht fertig“, „not done“) in den zwei Wörtern davor */
     private fun istFertig(text: String): Boolean = ohneVerneinung(FERTIG_MUSTER, text, VERNEINUNG)
 
-    /** Mindestens ein Treffer von [muster], vor dem in den zwei Wörtern davor (im selben Satz) keine [verneinung] steht */
-    private fun ohneVerneinung(muster: Regex, text: String, verneinung: Set<String>): Boolean {
+    /** Nur für Freigaben: doppelte Verneinung („nicht ohne“) und „noch keine“ heißen, dass die Freigabe offen ist */
+    private fun trotzdemOffen(davor: List<String>): Boolean =
+        davor.lastOrNull() in setOf("ohne", "without") || davor.firstOrNull() in setOf("noch", "still")
+
+    /**
+     * Mindestens ein Treffer von [muster], vor dem in den zwei Wörtern davor (im selben Satzteil) keine [verneinung]
+     * steht oder [ausnahme] die Verneinung aufhebt
+     */
+    private fun ohneVerneinung(
+        muster: Regex,
+        text: String,
+        verneinung: Set<String>,
+        ausnahme: (List<String>) -> Boolean = { false },
+    ): Boolean {
         val t = text.replace('’', '\'')
         return muster.findAll(t).any { m ->
             val vorher = t.substring(0, m.range.first)
-            val satz = vorher.substring(vorher.indexOfLast { it in ".!?;:" } + 1).replace(NEED_TO, "$1")
+            val satz = vorher.substring(vorher.indexOfLast { it in ".!?;:,–—" } + 1).replace(NEED_TO, "$1")
             val davor = WORT.findAll(satz).map { it.value.lowercase() }.toList().takeLast(2)
-            davor.none { it in verneinung }
+            ausnahme(davor) || davor.none { it in verneinung }
         }
     }
 

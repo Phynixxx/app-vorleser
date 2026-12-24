@@ -157,6 +157,19 @@ class RegelnUndSammelansageTest {
     }
 
     @Test
+    fun sammelansageLaesstLeermeldungenWeg() {
+        val leer = Sammelansage.Eintrag("Claude", KiDeutung.Art.LEERLAUF, "x")
+        val frage = Sammelansage.Eintrag("Claude", KiDeutung.Art.RUECKFRAGE, "Claude hat eine Rückfrage.")
+        assertEquals("", Sammelansage.build(listOf(leer)))
+        assertEquals("", Sammelansage.build(listOf(leer, leer), mitInhalt = true))
+        assertEquals("Claude hat eine Rückfrage.", Sammelansage.build(listOf(leer, frage, leer)))
+        assertEquals(
+            "Zwei neue Benachrichtigungen: zwei Rückfragen von Claude.",
+            Sammelansage.build(listOf(frage, leer, frage)),
+        )
+    }
+
+    @Test
     fun wichtigIstNurFreigabeUndRueckfrage() {
         assertTrue(Sammelansage.istWichtig(KiDeutung.Art.FREIGABE))
         assertTrue(Sammelansage.istWichtig(KiDeutung.Art.RUECKFRAGE))

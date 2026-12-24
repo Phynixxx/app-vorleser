@@ -259,7 +259,10 @@ class VorleserService : NotificationListenerService() {
                     protokoll(appName, "Deutung fehlgeschlagen, einfache Ansage", e.javaClass.simpleName)
                     einfacheAnsage(auftrag)
                 }
-                if (sammelnInRuhezeit) {
+                // Leermeldungen: nie sprechen, nicht sammeln, nicht für Ruhezeit oder Morgenbericht merken
+                if (eintrag.art == KiDeutung.Art.LEERLAUF) {
+                    protokoll(appName, "Nicht gesprochen (nichts zu tun)", "erkannt als ${eintrag.art.label} · $info")
+                } else if (sammelnInRuhezeit) {
                     morgenberichtMerken(auftrag, eintrag.art, now)
                     ruhezeitMerken(eintrag, auftrag.packageName == Prefs.CLAUDE_PACKAGE, appName, info, now)
                 } else if (batchEnabled) {
@@ -319,7 +322,7 @@ class VorleserService : NotificationListenerService() {
                 null
             }
             if (result != null) {
-                val art = Ansage.artFuer(a.packageName, result.art, a.readContent)
+                val art = Ansage.rueckfrageSichern(Ansage.artFuer(a.packageName, result.art, a.readContent), a.title, a.text)
                 val ansage = Ansage.fromKi(a.packageName, art, result.ansage, a.readContent)
                 val thema = Ansage.thema(a.packageName, a.readContent, a.thema, true, result.thema, a.title, a.appName)
                 return Sammelansage.Eintrag(a.appName, art, Ansage.mitThema(ansage, thema))

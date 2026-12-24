@@ -86,6 +86,56 @@ class AnsageTest {
     }
 
     @Test
+    fun leermeldungenWerdenOhneKiErkannt() {
+        val texte = listOf(
+            "Nichts für dich zu tun, der nächste Check ist um 22:30.",
+            "Nichts zu tun.", "Nichts Neues.", "Keine Änderungen seit eben.", "Keine neuen Meldungen.",
+            "Alles ruhig.", "Nächste Prüfung um 8 Uhr.", "Nächster Kontrollgang in einer Stunde.",
+            "Nothing to do.", "Nothing new.", "No changes.", "Next check at 10:30 pm.",
+            "Erledigt, nichts zu tun.",
+        )
+        for (text in texte) {
+            assertEquals(text, KiDeutung.Art.LEERLAUF, Ansage.artOhneKi("Chat", text, false, Prefs.CLAUDE_PACKAGE))
+            assertEquals(text, KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Chat", text, false, "com.example"))
+        }
+    }
+
+    @Test
+    fun rueckfrageUndFreigabeGehenVorLeerlauf() {
+        val c = Prefs.CLAUDE_PACKAGE
+        assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.artOhneKi("Chat", "Noch nichts zu tun, aber soll ich aufräumen?", false, c))
+        assertEquals(KiDeutung.Art.FREIGABE, Ansage.artOhneKi("Chat", "Nichts Neues, ich brauche nur deine Freigabe.", false, c))
+        assertEquals(KiDeutung.Art.FERTIG, Ansage.artOhneKi("Chat", "Build ist fertig, alle Tests grün", false, c))
+    }
+
+    @Test
+    fun schwacheLeerlaufMusterWeichenEinerFertigmeldung() {
+        val c = Prefs.CLAUDE_PACKAGE
+        fun art(text: String) = Ansage.artOhneKi("Chat", text, false, c)
+        assertEquals(KiDeutung.Art.LEERLAUF, art("Kontrollgang erledigt, nichts zu tun"))
+        assertEquals(KiDeutung.Art.FERTIG, art("Build fertig, nächster Check um 22:30"))
+        assertEquals(KiDeutung.Art.FERTIG, art("Erledigt, keine Änderungen an der API nötig"))
+        assertEquals(KiDeutung.Art.LEERLAUF, art("Keine Änderungen, nächster Check um 23:30"))
+    }
+
+    @Test
+    fun leermeldungMitFrageWirdRueckfrage() {
+        val leer = KiDeutung.Art.LEERLAUF
+        assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.rueckfrageSichern(leer, "Chat", "Nichts Neues. Soll ich aufhören?"))
+        assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.rueckfrageSichern(leer, "Weiter prüfen?", "Nichts Neues."))
+        assertEquals(leer, Ansage.rueckfrageSichern(leer, "Chat", "Nichts zu tun."))
+        assertEquals(KiDeutung.Art.HINWEIS, Ansage.rueckfrageSichern(KiDeutung.Art.HINWEIS, "Chat", "Wirklich?"))
+    }
+
+    @Test
+    fun leerlaufGibtEsNurBeiClaude() {
+        for (mitInhalt in listOf(false, true)) {
+            assertEquals(KiDeutung.Art.LEERLAUF, Ansage.artFuer(Prefs.CLAUDE_PACKAGE, KiDeutung.Art.LEERLAUF, mitInhalt))
+            assertEquals(KiDeutung.Art.HINWEIS, Ansage.artFuer("com.whatsapp", KiDeutung.Art.LEERLAUF, mitInhalt))
+        }
+    }
+
+    @Test
     fun leererInhaltErgibtNurHinweis() {
         assertEquals(
             "Neue Nachricht von WhatsApp: Mama.",

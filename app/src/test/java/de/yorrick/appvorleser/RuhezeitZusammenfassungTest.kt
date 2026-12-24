@@ -43,6 +43,12 @@ class RuhezeitZusammenfassungTest {
     }
 
     @Test
+    fun leermeldungZaehltNicht() {
+        assertFalse(Sammelansage.zaehltInRuhezeit(KiDeutung.Art.LEERLAUF, claude = true))
+        assertNull(Sammelansage.ruhezeit(listOf(e("Claude", KiDeutung.Art.LEERLAUF))))
+    }
+
+    @Test
     fun zusatzsatzNurFuerAndereApps() {
         val eintraege = listOf(
             e("Claude", KiDeutung.Art.FREIGABE), e("Claude", KiDeutung.Art.FERTIG),

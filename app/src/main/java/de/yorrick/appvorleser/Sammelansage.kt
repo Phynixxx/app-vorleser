@@ -11,7 +11,9 @@ object Sammelansage {
     /**
      * @param mitInhalt true, wenn „Inhalt mit vorlesen“ an ist: dann folgen auf den Sammelsatz die einzelnen Ansagen
      */
-    fun build(eintraege: List<Eintrag>, mitInhalt: Boolean = false): String {
+    fun build(alle: List<Eintrag>, mitInhalt: Boolean = false): String {
+        // Leermeldungen werden nie gesprochen und nicht mitgezählt
+        val eintraege = alle.filterNot { it.art == KiDeutung.Art.LEERLAUF }
         if (eintraege.isEmpty()) return ""
         if (eintraege.size == 1) return eintraege.first().ansage
 
@@ -83,7 +85,7 @@ object Sammelansage {
     fun zaehltInRuhezeit(art: KiDeutung.Art, claude: Boolean): Boolean = when (art) {
         KiDeutung.Art.FREIGABE, KiDeutung.Art.RUECKFRAGE, KiDeutung.Art.ERINNERUNG -> true
         KiDeutung.Art.FERTIG -> claude
-        KiDeutung.Art.NACHRICHT, KiDeutung.Art.HINWEIS -> false
+        KiDeutung.Art.NACHRICHT, KiDeutung.Art.HINWEIS, KiDeutung.Art.LEERLAUF -> false
     }
 
     /** Soll gongen: Schalter „nur bei Rückfragen und Freigaben“ aus, oder mindestens eine Art ist wichtig. */
@@ -102,6 +104,7 @@ object Sammelansage {
             KiDeutung.Art.HINWEIS -> if (einzahl) "ein Hinweis" else "${zahl(anzahl)} Hinweise"
             KiDeutung.Art.ERINNERUNG -> if (einzahl) "eine Erinnerung" else "${zahl(anzahl)} Erinnerungen"
             KiDeutung.Art.NACHRICHT -> if (einzahl) "eine Nachricht" else "${zahl(anzahl)} Nachrichten"
+            KiDeutung.Art.LEERLAUF -> if (einzahl) "eine Leermeldung" else "${zahl(anzahl)} Leermeldungen"
         }
         return "$wort von $app"
     }

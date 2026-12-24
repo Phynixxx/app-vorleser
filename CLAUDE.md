@@ -18,7 +18,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `VorleserService.kt` – NotificationListenerService, filtert und entscheidet, ob vorgelesen wird
 - `Ansage.kt` – einfache Ansage ohne KI, Erkennung von Rückfrage (über „?“), Freigabe und Fertig im Fallback ohne KI (Stichwörter nur im Text, mit Verneinung; reine Logik, hat Unit-Tests). Ist auch der Fallback.
 - `KiDeutung.kt` – deutet Benachrichtigungen über die kostenlose Gemini API (Modell gemini-3.1-flash-lite,
-  Ersatz gemini-3.5-flash) und liefert Art (sechs: FREIGABE, RUECKFRAGE, ERINNERUNG, NACHRICHT, FERTIG, HINWEIS) plus Ansage und Feld `thema` als JSON
+  Ersatz gemini-3.5-flash) und liefert Art (sieben: FREIGABE, RUECKFRAGE, ERINNERUNG, NACHRICHT, FERTIG, HINWEIS, LEERLAUF) plus Ansage und Feld `thema` als JSON
 - `Regeln.kt` – feste Regeln für typische Erinnerungen (Wasser, Essen, Medikamente), greifen vor der KI
 - `Sammelansage.kt` – fasst mehrere Benachrichtigungen zu einer Ansage zusammen (reine Logik, hat Unit-Tests)
 - `Ruhezeit.kt` – prüft, ob gerade Ruhezeit ist, auch über Mitternacht, berechnet Ruhezeit-Ende und Verfall (reine Logik, hat Unit-Tests)
@@ -77,6 +77,8 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
   „Claude braucht deine Freigabe.“, „Claude hat eine Rückfrage.“, „Claude ist fertig.“ oder „Hinweis von Claude.“.
   Ohne Chattitel, außer mit Schalter „Thema nennen“ (Standard aus, Entscheidung Yorrick). Der Inhalt kommt nur mit Schalter.
   Bewusste Ausnahme ist der Morgenbericht: Er nennt Inhalte und hat dafür seinen eigenen Schalter.
+- Claude-Meldungen ohne Neuigkeit oder Aufgabe (nichts zu tun, nächster Check später) werden nicht vorgelesen,
+  nur im Verlauf (Entscheidung Yorrick). Rückfragen und Freigaben gehen immer vor.
 - Native Optik: Material 3, keine Web-Optik. Standard ist die App-Farbe Terrakotta, Dynamic Color (Farben vom Hintergrundbild) per Schalter.
 - KI-Deutung: Bei Claude klar unterscheiden zwischen „Claude braucht deine Freigabe“ (wartet auf Erlaubnis),
   „Claude hat eine Rückfrage“ (nachschauen), „Claude ist fertig“ (Aufgabe erledigt) und „Hinweis von Claude“ (nur Info).

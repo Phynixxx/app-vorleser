@@ -51,30 +51,39 @@ object Ansage {
                 KiDeutung.Art.FREIGABE -> "Claude braucht deine Freigabe."
                 KiDeutung.Art.RUECKFRAGE -> "Claude hat eine Rückfrage."
                 KiDeutung.Art.FERTIG -> "Claude ist fertig."
-                KiDeutung.Art.HINWEIS, KiDeutung.Art.ERINNERUNG, KiDeutung.Art.NACHRICHT -> "Hinweis von Claude."
+                KiDeutung.Art.HINWEIS, KiDeutung.Art.ERINNERUNG, KiDeutung.Art.NACHRICHT,
+                // Leermeldungen werden nie gesprochen, der Zweig ist nur für die Vollständigkeit da
+                KiDeutung.Art.LEERLAUF,
+                -> "Hinweis von Claude."
             }
         } else {
             kiAnsage
         }
 
     /**
-     * Freigabe und Fertig gibt es nur bei Claude, bei anderen Apps werden sie Rückfrage und Hinweis.
-     * Bei Claude ohne Inhalt gibt es nur Freigabe, Rückfrage, Fertig und Hinweis, auch in der Sammelansage.
+     * Freigabe, Fertig und Leerlauf gibt es nur bei Claude, bei anderen Apps werden sie Rückfrage bzw. Hinweis.
+     * Bei Claude ohne Inhalt gibt es nur Freigabe, Rückfrage, Fertig, Hinweis und Leerlauf, auch in der Sammelansage.
      */
     fun artFuer(packageName: String, art: KiDeutung.Art, readContent: Boolean): KiDeutung.Art {
         if (packageName != Prefs.CLAUDE_PACKAGE) {
             return when (art) {
                 KiDeutung.Art.FREIGABE -> KiDeutung.Art.RUECKFRAGE
-                KiDeutung.Art.FERTIG -> KiDeutung.Art.HINWEIS
+                KiDeutung.Art.FERTIG, KiDeutung.Art.LEERLAUF -> KiDeutung.Art.HINWEIS
                 KiDeutung.Art.RUECKFRAGE, KiDeutung.Art.HINWEIS, KiDeutung.Art.ERINNERUNG, KiDeutung.Art.NACHRICHT -> art
             }
         }
         if (readContent) return art
         return when (art) {
-            KiDeutung.Art.FREIGABE, KiDeutung.Art.RUECKFRAGE, KiDeutung.Art.FERTIG, KiDeutung.Art.HINWEIS -> art
+            KiDeutung.Art.FREIGABE, KiDeutung.Art.RUECKFRAGE, KiDeutung.Art.FERTIG, KiDeutung.Art.HINWEIS,
+            KiDeutung.Art.LEERLAUF,
+            -> art
             KiDeutung.Art.ERINNERUNG, KiDeutung.Art.NACHRICHT -> KiDeutung.Art.HINWEIS
         }
     }
+
+    /** Sicherung für die KI-Deutung: Eine Leermeldung mit Frage ist eine Rückfrage, Rückfragen bleiben nie stumm. */
+    fun rueckfrageSichern(art: KiDeutung.Art, title: String?, text: String?): KiDeutung.Art =
+        if (art == KiDeutung.Art.LEERLAUF && isQuestion(clean(title), clean(text))) KiDeutung.Art.RUECKFRAGE else art
 
     /** Hängt das Thema an den festen Satz: „Claude hat eine Rückfrage.“ wird „Claude hat eine Rückfrage, Thema X.“ */
     fun mitThema(satz: String, thema: String?): String =
@@ -131,7 +140,9 @@ object Ansage {
             return when {
                 FREIGABE_MUSTER.containsMatchIn(cleanText) -> KiDeutung.Art.FREIGABE
                 isQuestion(cleanTitle, cleanText) -> KiDeutung.Art.RUECKFRAGE
+                LEERLAUF_STARK.containsMatchIn(cleanText) -> KiDeutung.Art.LEERLAUF
                 istFertig(cleanText) -> KiDeutung.Art.FERTIG
+                LEERLAUF_SCHWACH.containsMatchIn(cleanText) -> KiDeutung.Art.LEERLAUF
                 else -> KiDeutung.Art.HINWEIS
             }
         }
@@ -152,6 +163,15 @@ object Ansage {
     )
     private val FERTIG_MUSTER = Regex(
         "$VOR(?:fertig|erledigt|abgeschlossen|done|finished|completed|complete)$NACH",
+        RegexOption.IGNORE_CASE,
+    )
+    /** Starke Leerlauf-Muster gelten auch neben einem Fertig-Stichwort, schwache nur ohne. */
+    private val LEERLAUF_STARK = Regex(
+        "$VOR(?:nichts zu tun|nichts für dich|nichts neues|alles ruhig|nothing to do|nothing new)$NACH",
+        RegexOption.IGNORE_CASE,
+    )
+    private val LEERLAUF_SCHWACH = Regex(
+        "$VOR(?:keine änderungen|keine neuen|nächste[rnm]? (?:check|prüfung|kontrollgang)|no changes|next check)$NACH",
         RegexOption.IGNORE_CASE,
     )
     private val WORT = Regex("[\\p{L}']+")

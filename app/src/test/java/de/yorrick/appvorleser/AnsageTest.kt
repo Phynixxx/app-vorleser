@@ -86,22 +86,44 @@ class AnsageTest {
     }
 
     @Test
-    fun leermeldungenWerdenOhneKiErkannt() {
+    fun ohneKiBleibtNieEineMeldungStumm() {
         val texte = listOf(
             "Nichts für dich zu tun, der nächste Check ist um 22:30.",
-            "Nichts zu tun für dich.", "Es gibt nichts zu tun.",
-            "Alles ruhig.",
-            "Nothing to do.", "Nothing for you to do.",
-            "Erledigt, nichts für dich zu tun.",
+            "Nichts zu tun für dich.", "Es gibt nichts zu tun.", "Nichts zu tun.",
+            "Nichts Neues.", "Alles ruhig.", "Keine Änderungen seit eben.", "Keine neuen Meldungen.",
+            "Nächste Prüfung um 8 Uhr.", "Nächster Kontrollgang in einer Stunde.",
+            "Nothing to do.", "Nothing for you to do.", "Nothing new.", "No changes.", "Next check at 10:30 pm.",
+            "Erledigt, nichts für dich zu tun.", "Kontrollgang erledigt, nichts zu tun.",
         )
         for (text in texte) {
-            assertEquals(text, KiDeutung.Art.LEERLAUF, Ansage.artOhneKi("Chat", text, false, Prefs.CLAUDE_PACKAGE))
+            val art = Ansage.artOhneKi("Chat", text, false, Prefs.CLAUDE_PACKAGE)
+            assertTrue(text, art != KiDeutung.Art.LEERLAUF)
             assertEquals(text, KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Chat", text, false, "com.example"))
         }
     }
 
     @Test
-    fun rueckfrageUndFreigabeGehenVorLeerlauf() {
+    fun nichtsZuTunIstOhneKiNurEinHinweis() {
+        val c = Prefs.CLAUDE_PACKAGE
+        for (text in listOf(
+            "Kontrollgang erledigt, nichts für dich zu tun.",
+            "Nichts für dich zu tun, nächster Check um 22:30.",
+            "Alles ruhig im Log. Sag Bescheid, ob ich deployen soll.",
+            "Bitte merge noch PR #12, ansonsten gibt es nichts für dich zu tun.",
+            "Gib mir kurz dein Okay für den Merge, sonst nichts für dich zu tun.",
+        )) {
+            assertEquals(text, KiDeutung.Art.HINWEIS, Ansage.artOhneKi("Chat", text, false, c))
+        }
+        for (text in listOf(
+            "Build fertig, nächster Check um 22:30.",
+            "Fertig. Der Absturz hatte nichts zu tun mit deinem Code.",
+        )) {
+            assertEquals(text, KiDeutung.Art.FERTIG, Ansage.artOhneKi("Chat", text, false, c))
+        }
+    }
+
+    @Test
+    fun rueckfrageUndFreigabeGehenOhneKiVor() {
         val c = Prefs.CLAUDE_PACKAGE
         assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.artOhneKi("Chat", "Noch nichts zu tun, aber soll ich aufräumen?", false, c))
         assertEquals(KiDeutung.Art.FREIGABE, Ansage.artOhneKi("Chat", "Nichts Neues, ich brauche nur deine Freigabe.", false, c))
@@ -109,17 +131,7 @@ class AnsageTest {
     }
 
     @Test
-    fun ohneKiBleibenNurEindeutigeSaetzeStill() {
-        val c = Prefs.CLAUDE_PACKAGE
-        fun art(text: String) = Ansage.artOhneKi("Chat", text, false, c)
-        assertEquals(KiDeutung.Art.HINWEIS, art("Sag Bescheid, ob ich mergen soll. Nächster Check um 15:00."))
-        assertEquals(KiDeutung.Art.HINWEIS, art("Keine Änderungen, nächster Check um 23:30."))
-        assertEquals(KiDeutung.Art.FERTIG, art("Build fertig, nächster Check um 22:30."))
-        assertEquals(KiDeutung.Art.LEERLAUF, art("Kontrollgang erledigt, nichts für dich zu tun."))
-    }
-
-    @Test
-    fun grenzfaelleSindKeinLeerlauf() {
+    fun grenzfaelleOhneKi() {
         val c = Prefs.CLAUDE_PACKAGE
         fun art(text: String) = Ansage.artOhneKi("Chat", text, false, c)
         assertEquals(KiDeutung.Art.FERTIG, art("Fertig. Der Absturz hatte nichts zu tun mit deinem Code."))

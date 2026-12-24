@@ -16,7 +16,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 
 ## Dateien
 - `VorleserService.kt` – NotificationListenerService, filtert und entscheidet, ob vorgelesen wird
-- `Ansage.kt` – einfache Ansage ohne KI, Erkennung von Rückfrage (über „?“), Freigabe und Fertig im Fallback ohne KI (Stichwörter nur im Text, Verneinung nur bei Fertig), ohne KI nur Leermeldung bei eindeutigen Sätzen (nichts für dich zu tun …; reine Logik, hat Unit-Tests). Ist auch der Fallback.
+- `Ansage.kt` – einfache Ansage ohne KI, Erkennung von Rückfrage (über „?“), Freigabe und Fertig im Fallback ohne KI (Stichwörter nur im Text, Verneinung nur bei Fertig), Leermeldungen werden nur über die KI erkannt und still, ohne KI werden sie als „Hinweis von Claude.“ angesagt (nie still, bei eindeutigen Sätzen wie „nichts für dich zu tun“ auch nicht „fertig“; reine Logik, hat Unit-Tests). Ist auch der Fallback.
 - `KiDeutung.kt` – deutet Benachrichtigungen über die kostenlose Gemini API (Modell gemini-3.1-flash-lite,
   Ersatz gemini-3.5-flash) und liefert Art (sieben: FREIGABE, RUECKFRAGE, ERINNERUNG, NACHRICHT, FERTIG, HINWEIS, LEERLAUF) plus Ansage und Feld `thema` als JSON
 - `Regeln.kt` – feste Regeln für typische Erinnerungen (Wasser, Essen, Medikamente), greifen vor der KI
@@ -78,7 +78,9 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
   Ohne Chattitel, außer mit Schalter „Thema nennen“ (Standard aus, Entscheidung Yorrick). Der Inhalt kommt nur mit Schalter.
   Bewusste Ausnahme ist der Morgenbericht: Er nennt Inhalte und hat dafür seinen eigenen Schalter.
 - Claude-Meldungen ohne Neuigkeit oder Aufgabe (nichts zu tun, nächster Check später) werden nicht vorgelesen,
-  nur im Verlauf (Entscheidung Yorrick). Rückfragen und Freigaben gehen immer vor.
+  nur im Verlauf (Entscheidung Yorrick). Rückfragen und Freigaben haben Vorrang.
+  Leermeldungen werden nur über die KI erkannt und still. Ohne KI werden sie als „Hinweis von Claude.“ angesagt
+  (nie still, nicht „fertig“; erkannt an eindeutigen Sätzen wie „nichts für dich zu tun“).
 - Native Optik: Material 3, keine Web-Optik. Standard ist die App-Farbe Terrakotta, Dynamic Color (Farben vom Hintergrundbild) per Schalter.
 - KI-Deutung: Bei Claude klar unterscheiden zwischen „Claude braucht deine Freigabe“ (wartet auf Erlaubnis),
   „Claude hat eine Rückfrage“ (nachschauen), „Claude ist fertig“ (Aufgabe erledigt) und „Hinweis von Claude“ (nur Info).

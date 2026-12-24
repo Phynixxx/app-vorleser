@@ -150,8 +150,8 @@ object Ansage {
             return when {
                 FREIGABE_MUSTER.containsMatchIn(cleanText) -> KiDeutung.Art.FREIGABE
                 isQuestion(cleanTitle, cleanText) -> KiDeutung.Art.RUECKFRAGE
-                LEERLAUF_STARK.containsMatchIn(cleanText) -> KiDeutung.Art.LEERLAUF
-                istFertig(cleanText) -> KiDeutung.Art.FERTIG
+                // Ohne KI bleibt nie etwas stumm: „nichts zu tun“ macht aus „fertig“ nur einen Hinweis
+                istFertig(cleanText) && !NICHTS_ZU_TUN.containsMatchIn(cleanText) -> KiDeutung.Art.FERTIG
                 else -> KiDeutung.Art.HINWEIS
             }
         }
@@ -183,8 +183,8 @@ object Ansage {
         "$VOR(?:fertig|erledigt|abgeschlossen|done|finished|completed|complete)$NACH",
         RegexOption.IGNORE_CASE,
     )
-    /** Nur eindeutige Sätze: ohne KI bleibt sonst lieber nichts stumm. Gilt auch neben einem Fertig-Stichwort. */
-    private val LEERLAUF_STARK = Regex(
+    /** Eindeutige Sätze, mit denen eine Meldung ohne KI nicht als Fertigmeldung gilt */
+    private val NICHTS_ZU_TUN = Regex(
         "$VOR(?:nichts für dich zu tun|nichts zu tun für dich|gibt nichts zu tun|alles ruhig|" +
             "nothing to do|nothing for you to do)$NACH",
         RegexOption.IGNORE_CASE,

@@ -191,9 +191,9 @@ object KiDeutung {
         user: String,
         schema: JSONObject,
         maxTokens: Int,
-        // Standard kurz halten: alle Ansagen warten auf die Deutung, danach greift die einfache Ansage
-        connectMs: Int = 3_000,
-        readMs: Int = 6_000,
+        // Lieber etwas später ansagen als ohne KI: lange Texte, Doze und Mobilfunk brauchen länger
+        connectMs: Int = 8_000,
+        readMs: Int = 15_000,
     ): JSONObject {
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))

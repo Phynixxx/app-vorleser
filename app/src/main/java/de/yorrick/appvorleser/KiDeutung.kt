@@ -39,7 +39,11 @@ object KiDeutung {
 
     /** Kurzer Fehlergrund für den Verlauf, ohne die Fehlermeldung. */
     fun fehlerKurz(fehler: Throwable): String =
-        if (fehler is HttpFehler) "HTTP ${fehler.code}" else fehler.javaClass.simpleName
+        if (fehler is HttpFehler) {
+            "HTTP ${fehler.code}"
+        } else {
+            fehler.javaClass.simpleName.ifEmpty { fehler.javaClass.name }
+        }
 
     /** Lohnt sich ein späterer Versuch? Bei jeder IOException ja, außer bei 4xx (ohne 429) und leerer Antwort. */
     fun voruebergehend(fehler: Throwable): Boolean = when (fehler) {
@@ -56,7 +60,7 @@ object KiDeutung {
         Ordne die Benachrichtigung einer Art zu:
         - FREIGABE: Nur für Claude. Claude wartet auf die Erlaubnis oder Zustimmung des Nutzers für eine Aktion
           (Werkzeug, Befehl, Datei ändern, Zugriff, Allow, Erlauben, Approve, Genehmigen) und kann ohne sie nicht weiter.
-        - RUECKFRAGE: Jemand wartet auf eine Antwort oder Entscheidung. Der Nutzer sollte nachschauen.
+        - RUECKFRAGE: Der Nutzer selbst soll antworten oder entscheiden. Er sollte nachschauen.
         - LEERLAUF: Nur für Claude. Claude meldet ausschließlich, dass es nichts zu tun oder nichts Neues gibt, oder wann
           der nächste Check ist, zum Beispiel ein Kontroll- oder Statuslauf ohne Befund. Es gibt kein Ergebnis und
           keine Aufgabe für den Nutzer. Im Zweifel nicht LEERLAUF.
@@ -71,15 +75,20 @@ object KiDeutung {
         Claude ist ein KI-Assistent. Bei Claude gilt diese Rangfolge, die erste passende Art gewinnt:
         1. FREIGABE, wenn Claude auf die Erlaubnis für eine Aktion wartet: Beginne mit „Claude braucht deine Freigabe“
            und nenne kurz das Thema.
-        2. RUECKFRAGE, wenn Claude eine Frage stellt oder eine Entscheidung braucht, auch wenn die Antwort sonst
-           fertig ist: Beginne mit „Claude hat eine Rückfrage“ und nenne kurz das Thema.
+        2. RUECKFRAGE nur, wenn Claude dem Nutzer selbst eine Frage stellt oder ausdrücklich eine Antwort oder
+           Entscheidung von ihm braucht, auch wenn die Antwort sonst fertig ist: Beginne mit
+           „Claude hat eine Rückfrage“ und nenne kurz das Thema.
            Enthält eine Claude-Antwort eine Frage an den Nutzer, ist sie RUECKFRAGE, nicht FERTIG.
+           Keine Rückfrage ist es, wenn Claude schreibt, dass es vom Nutzer nichts braucht („Von dir brauche ich
+           gerade nichts weiter“, „für dich nichts zu tun“), wenn es nur berichtet, dass etwas beauftragt oder
+           erledigt ist, oder wenn andere Personen auf etwas warten.
         3. LEERLAUF nur, wenn Claude ausschließlich meldet, dass es nichts zu tun oder nichts Neues gibt oder wann der
            nächste Check ist. Im Zweifel nicht LEERLAUF. Die Ansage wird nicht vorgelesen, halte sie ganz kurz.
         4. FERTIG, wenn konkrete Arbeit erledigt ist und keine Frage offen ist: Beginne mit „Claude ist fertig“
            und nenne kurz das Thema.
         5. Sonst HINWEIS: Beginne mit „Hinweis von Claude“ und nenne kurz das Thema.
         Bei anderen Apps als Claude nie FREIGABE, LEERLAUF oder FERTIG verwenden.
+        Bei Claude ist der Titel meist der Name des Chats und sagt nichts über die Art. Entscheide nach dem Text.
 
         Fülle außerdem das Feld thema: ein bis vier Wörter, ein Stichwort aus Titel oder Text, zum Beispiel der
         Name des Projekts oder Chats. Keine persönlichen Details wie Namen von Personen, Adressen oder Zahlen.

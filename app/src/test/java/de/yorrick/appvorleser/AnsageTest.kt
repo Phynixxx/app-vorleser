@@ -218,7 +218,8 @@ class AnsageTest {
     fun leermeldungMitFrageWirdRueckfrage() {
         val leer = KiDeutung.Art.LEERLAUF
         assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.rueckfrageSichern(leer, "Chat", "Nichts Neues. Soll ich aufhören?"))
-        assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.rueckfrageSichern(leer, "Weiter prüfen?", "Nichts Neues."))
+        // Der Titel ist bei Claude der Chattitel und zählt nicht
+        assertEquals(leer, Ansage.rueckfrageSichern(leer, "Weiter prüfen?", "Nichts Neues."))
         assertEquals(leer, Ansage.rueckfrageSichern(leer, "Chat", "Nichts zu tun."))
         assertEquals(KiDeutung.Art.HINWEIS, Ansage.rueckfrageSichern(KiDeutung.Art.HINWEIS, "Chat", "Wirklich?"))
     }

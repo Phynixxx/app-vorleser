@@ -260,7 +260,8 @@ class VorleserService : NotificationListenerService() {
                     protokoll(appName, "Deutung fehlgeschlagen, einfache Ansage", e.javaClass.simpleName)
                     einfacheAnsage(auftrag, "ohne KI (Fehler: ${KiDeutung.fehlerKurz(e)})")
                 }
-                val vermerkt = if (eintrag.gesichert) "KI: Leermeldung, gesichert · $info" else info
+                val ausloeser = if (eintrag.art == KiDeutung.Art.FREIGABE) "Freigabe-Wort" else "Fragezeichen"
+                val vermerkt = if (eintrag.gesichert) "KI: Leermeldung, gesichert ($ausloeser) · $info" else info
                 // Leermeldungen: nie sprechen, nicht sammeln, nicht für Ruhezeit oder Morgenbericht merken
                 if (eintrag.art == KiDeutung.Art.LEERLAUF) {
                     val erkannt = "${quellenVermerk(eintrag.quelle)}erkannt als ${eintrag.art.label}"
@@ -349,7 +350,7 @@ class VorleserService : NotificationListenerService() {
             }
             return einfacheAnsage(a, "ohne KI (Fehler: $fehler)")
         }
-        return einfacheAnsage(a, "ohne KI (kein KI-Haken oder Schlüssel)")
+        return einfacheAnsage(a, "ohne KI (KI aus, kein Schlüssel oder kein KI-Haken)")
     }
 
     /** Ansage ohne Regeln und ohne KI */
@@ -361,9 +362,8 @@ class VorleserService : NotificationListenerService() {
         } else {
             Ansage.build(a.appName, a.title, a.text, a.readContent, art = art)
         }
-        val wegenFragezeichen = a.packageName == Prefs.CLAUDE_PACKAGE && art == KiDeutung.Art.RUECKFRAGE &&
-            Ansage.hatFragezeichen(a.title, a.text)
-        val vermerk = if (wegenFragezeichen) "$quelle · Fragezeichen im Text" else quelle
+        val ort = Ansage.fragezeichenOrt(a.title, a.text, a.packageName).takeIf { art == KiDeutung.Art.RUECKFRAGE }
+        val vermerk = if (ort != null) "$quelle · Fragezeichen im $ort" else quelle
         return Sammelansage.Eintrag(a.appName, art, ansage, quelle = vermerk)
     }
 
@@ -380,7 +380,7 @@ class VorleserService : NotificationListenerService() {
         batchInfo.clear()
         if (sentence.isEmpty()) {
             infos.forEachIndexed { i, (app, info) ->
-                protokoll(app, "Nicht gesprochen (leere Ansage)", quellenVermerk(quellen[i]) + info)
+                protokoll(app, "Nicht gesprochen (leere Ansage)", quellenVermerk(quellen.getOrNull(i).orEmpty()) + info)
             }
             return
         }
@@ -406,7 +406,7 @@ class VorleserService : NotificationListenerService() {
             }
             if (grund != null) {
                 infos.forEachIndexed { i, (app, info) ->
-                    protokoll(app, "Nicht gesprochen ($grund)", quellenVermerk(quellen[i]) + info)
+                    protokoll(app, "Nicht gesprochen ($grund)", quellenVermerk(quellen.getOrNull(i).orEmpty()) + info)
                 }
                 return@post
             }
@@ -436,7 +436,7 @@ class VorleserService : NotificationListenerService() {
             infos.forEachIndexed { i, (app, info) ->
                 val art = arten.getOrNull(i)?.takeIf { ausgabe == Speaker.Ausgabe.GESPROCHEN }
                 val erkannt = if (art != null) "erkannt als ${art.label} · " else ""
-                protokoll(app, ergebnis, "„$sentence“ · ${quellenVermerk(quellen[i])}$erkannt$technik · $info")
+                protokoll(app, ergebnis, "„$sentence“ · ${quellenVermerk(quellen.getOrNull(i).orEmpty())}$erkannt$technik · $info")
             }
         }
     }

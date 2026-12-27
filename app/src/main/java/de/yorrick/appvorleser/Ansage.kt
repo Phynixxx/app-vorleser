@@ -21,7 +21,8 @@ object Ansage {
         val cleanTitle = clean(title)
         val cleanText = clean(text)
 
-        val isQuestion = isQuestion(cleanTitle, cleanText)
+        // Steht die Art fest, zählt sie: Bei Claude macht ein „?“ im Chattitel keine Rückfrage
+        val isQuestion = if (art != null) art == KiDeutung.Art.RUECKFRAGE else isQuestion(cleanTitle, cleanText)
         val hint = when {
             art == KiDeutung.Art.FREIGABE -> "$appName braucht deine Freigabe"
             art == KiDeutung.Art.FERTIG -> "$appName ist fertig"
@@ -83,14 +84,16 @@ object Ansage {
 
     /**
      * Sicherung für die KI-Deutung: Eine Leermeldung mit Freigabe-Wort ist eine Freigabe, außer das Wort ist verneint
-     * und im selben Satzteil als erledigt oder nicht nötig beschrieben. Eine mit Frage ist eine Rückfrage.
+     * und im selben Satzteil als erledigt oder nicht nötig beschrieben. Eine mit Frage im Text ist eine Rückfrage.
+     * Leermeldungen gibt es nur bei Claude, deshalb zählt der Titel (Chattitel) nicht.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun rueckfrageSichern(art: KiDeutung.Art, title: String?, text: String?): KiDeutung.Art {
         if (art != KiDeutung.Art.LEERLAUF) return art
         val cleanText = clean(text)
         return when {
             ohneVerneinung(SICHERUNG_MUSTER, cleanText, FREIGABE_VERNEINUNG, NICHT_NOETIG) -> KiDeutung.Art.FREIGABE
-            isQuestion(clean(title), cleanText) -> KiDeutung.Art.RUECKFRAGE
+            cleanText.contains('?') -> KiDeutung.Art.RUECKFRAGE
             else -> art
         }
     }
@@ -146,10 +149,10 @@ object Ansage {
         val cleanTitle = clean(title)
         val cleanText = clean(text)
         if (packageName == Prefs.CLAUDE_PACKAGE) {
-            // Stichwörter nur im Text, der Chattitel heißt oft „Freigabe-Logik“ o. Ä.
+            // Stichwörter und „?“ nur im Text, der Chattitel heißt oft „Freigabe-Logik“ o. Ä.
             return when {
                 FREIGABE_MUSTER.containsMatchIn(cleanText) -> KiDeutung.Art.FREIGABE
-                isQuestion(cleanTitle, cleanText) -> KiDeutung.Art.RUECKFRAGE
+                cleanText.contains('?') -> KiDeutung.Art.RUECKFRAGE
                 // Ohne KI bleibt nie etwas stumm: „nichts zu tun“ macht aus „fertig“ nur einen Hinweis
                 istFertig(cleanText) && !NICHTS_ZU_TUN.containsMatchIn(cleanText) -> KiDeutung.Art.FERTIG
                 else -> KiDeutung.Art.HINWEIS
@@ -232,8 +235,12 @@ object Ansage {
 
     private fun woerter(s: String): List<String> = WORT.findAll(s).map { it.value.lowercase() }.toList()
 
-    /** Die Fragezeichen-Bedingung der einfachen Ansage, für den Vermerk im Verlauf. */
-    fun hatFragezeichen(title: String?, text: String?): Boolean = isQuestion(clean(title), clean(text))
+    /** Wo das „?“ steht, das ohne KI zur Rückfrage führt („Text“, „Titel“ oder null), für den Vermerk im Verlauf. */
+    fun fragezeichenOrt(title: String?, text: String?, packageName: String): String? = when {
+        clean(text).contains('?') -> "Text"
+        packageName != Prefs.CLAUDE_PACKAGE && isQuestion(clean(title), "") -> "Titel"
+        else -> null
+    }
 
     private fun isQuestion(cleanTitle: String, cleanText: String): Boolean =
         cleanText.contains('?') || cleanTitle.endsWith('?')

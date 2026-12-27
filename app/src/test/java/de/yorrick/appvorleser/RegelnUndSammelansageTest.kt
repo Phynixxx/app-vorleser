@@ -205,13 +205,28 @@ class RegelnUndSammelansageTest {
     }
 
     @Test
-    fun hatFragezeichenImTextOderAmTitelende() {
-        assertTrue(Ansage.hatFragezeichen("Chat", "Soll ich? Ich warte."))
-        assertTrue(Ansage.hatFragezeichen("Weitermachen?", "Neue Antwort."))
-        assertFalse(Ansage.hatFragezeichen("Was? Ein Titel", "Neue Antwort."))
-        assertFalse(Ansage.hatFragezeichen(null, null))
+    fun fragezeichenOrtNenntTextOderTitel() {
+        val c = Prefs.CLAUDE_PACKAGE
+        assertEquals("Text", Ansage.fragezeichenOrt("Chat", "Soll ich? Ich warte.", c))
+        assertNull(Ansage.fragezeichenOrt("Weitermachen?", "Neue Antwort.", c))
+        assertEquals("Titel", Ansage.fragezeichenOrt("Weitermachen?", "Neue Antwort.", "com.example"))
+        assertNull(Ansage.fragezeichenOrt("Was? Ein Titel", "Neue Antwort.", "com.example"))
         // Links werden vorher entfernt, ihr Fragezeichen zählt nicht
-        assertFalse(Ansage.hatFragezeichen("Chat", "Siehe https://example.com/a?b=1"))
+        assertNull(Ansage.fragezeichenOrt("Chat", "Siehe https://example.com/a?b=1", c))
+    }
+
+    @Test
+    fun claudeTitelMitFragezeichenIstKeineRueckfrage() {
+        val c = Prefs.CLAUDE_PACKAGE
+        val titel = "Soll ich das bauen?"
+        val text = "Ist so beauftragt. Von dir brauche ich gerade nichts weiter."
+        assertEquals(KiDeutung.Art.HINWEIS, Ansage.artOhneKi(titel, text, false, c))
+        assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.artOhneKi(titel, text, false, "com.example"))
+        assertEquals(KiDeutung.Art.RUECKFRAGE, Ansage.artOhneKi("Chat", "Soll ich das bauen?", false, c))
+        assertEquals(
+            "Neue Nachricht von Claude: Soll ich das bauen?. $text",
+            Ansage.build("Claude", titel, text, true, art = KiDeutung.Art.HINWEIS),
+        )
     }
 
     @Test
@@ -219,6 +234,8 @@ class RegelnUndSammelansageTest {
         assertEquals("HTTP 429", KiDeutung.fehlerKurz(KiDeutung.HttpFehler(429, "geheim")))
         assertEquals("LeereAntwort", KiDeutung.fehlerKurz(KiDeutung.LeereAntwort()))
         assertEquals("UnknownHostException", KiDeutung.fehlerKurz(java.net.UnknownHostException("host")))
+        val anonym = object : RuntimeException() {}
+        assertEquals(anonym.javaClass.name, KiDeutung.fehlerKurz(anonym))
     }
 
     @Test

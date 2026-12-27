@@ -37,6 +37,10 @@ object KiDeutung {
 
     class LeereAntwort : IOException("Leere Antwort von Gemini")
 
+    /** Kurzer Fehlergrund für den Verlauf, ohne die Fehlermeldung. */
+    fun fehlerKurz(fehler: Throwable): String =
+        if (fehler is HttpFehler) "HTTP ${fehler.code}" else fehler.javaClass.simpleName
+
     /** Lohnt sich ein späterer Versuch? Bei jeder IOException ja, außer bei 4xx (ohne 429) und leerer Antwort. */
     fun voruebergehend(fehler: Throwable): Boolean = when (fehler) {
         is HttpFehler -> fehler.code == 429 || fehler.code !in 400..499

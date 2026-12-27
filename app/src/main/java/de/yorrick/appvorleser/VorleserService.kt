@@ -258,22 +258,27 @@ class VorleserService : NotificationListenerService() {
                     deute(auftrag)
                 } catch (e: Throwable) {
                     protokoll(appName, "Deutung fehlgeschlagen, einfache Ansage", e.javaClass.simpleName)
-                    einfacheAnsage(auftrag)
+                    einfacheAnsage(auftrag, "ohne KI (Fehler: ${KiDeutung.fehlerKurz(e)})")
                 }
                 val vermerkt = if (eintrag.gesichert) "KI: Leermeldung, gesichert · $info" else info
                 // Leermeldungen: nie sprechen, nicht sammeln, nicht für Ruhezeit oder Morgenbericht merken
                 if (eintrag.art == KiDeutung.Art.LEERLAUF) {
-                    protokoll(appName, "Nicht gesprochen (nichts zu tun)", "erkannt als ${eintrag.art.label} · $info")
+                    val erkannt = "${quellenVermerk(eintrag.quelle)}erkannt als ${eintrag.art.label}"
+                    protokoll(appName, "Nicht gesprochen (nichts zu tun)", "$erkannt · $info")
                     // Nichts angesagt: ein späteres stilles Update desselben Keys darf nicht als „Stilles Update“ wegfallen
                     mainHandler.post { if (recentKeys[key] == now) recentKeys.remove(key) }
                 } else if (sammelnInRuhezeit) {
                     morgenberichtMerken(auftrag, eintrag.art, now)
-                    ruhezeitMerken(eintrag, auftrag.packageName == Prefs.CLAUDE_PACKAGE, appName, vermerkt, now)
+                    val mitQuelle = quellenVermerk(eintrag.quelle) + vermerkt
+                    ruhezeitMerken(eintrag, auftrag.packageName == Prefs.CLAUDE_PACKAGE, appName, mitQuelle, now)
                 } else if (batchEnabled) {
                     batch.add(eintrag)
                     batchInfo.add(appName to vermerkt)
                 } else {
-                    speakOnMain(eintrag.ansage, listOf(appName to vermerkt), sammelansage = false, arten = listOf(eintrag.art))
+                    speakOnMain(
+                        eintrag.ansage, listOf(appName to vermerkt), sammelansage = false,
+                        arten = listOf(eintrag.art), quellen = listOf(eintrag.quelle),
+                    )
                 }
             } catch (t: Throwable) {
                 protokoll(appName, "Deutung fehlgeschlagen", t.javaClass.simpleName + ": " + (t.message ?: "").take(100))
@@ -312,17 +317,19 @@ class VorleserService : NotificationListenerService() {
     /** Läuft auf dem Worker-Thread: erst feste Regeln, dann KI (falls erlaubt), sonst die einfache Ansage. */
     private fun deute(a: Auftrag): Sammelansage.Eintrag {
         Regeln.finde(a.appName, a.packageName, a.title, a.text, a.isMessage, a.isReminder)?.let { treffer ->
-            return Sammelansage.Eintrag(a.appName, treffer.art, treffer.ansage)
+            return Sammelansage.Eintrag(a.appName, treffer.art, treffer.ansage, quelle = "Regel")
         }
 
         if (a.aiKey != null) {
             val cacheKey = "${a.packageName}|${a.title}|${a.text}|${a.readContent}"
             val now = System.currentTimeMillis()
             val cached = kiCache[cacheKey]?.takeIf { now - it.first < KI_CACHE_MS }?.second
+            var fehler = ""
             val result = cached ?: try {
                 KiDeutung.deute(a.aiKey, a.appName, a.packageName, a.title, a.text, a.readContent)
                     .also { kiCache[cacheKey] = now to it }
             } catch (e: Exception) {
+                fehler = KiDeutung.fehlerKurz(e)
                 null
             }
             if (result != null) {
@@ -335,14 +342,18 @@ class VorleserService : NotificationListenerService() {
                     Ansage.fromKi(a.packageName, art, result.ansage, a.readContent)
                 }
                 val thema = Ansage.thema(a.packageName, a.readContent, a.thema, true, result.thema, a.title, a.appName)
-                return Sammelansage.Eintrag(a.appName, art, Ansage.mitThema(ansage, thema), gesichert = art != gedeutet)
+                return Sammelansage.Eintrag(
+                    a.appName, art, Ansage.mitThema(ansage, thema), gesichert = art != gedeutet,
+                    quelle = if (cached != null) "KI (Zwischenspeicher)" else "KI",
+                )
             }
+            return einfacheAnsage(a, "ohne KI (Fehler: $fehler)")
         }
-        return einfacheAnsage(a)
+        return einfacheAnsage(a, "ohne KI (kein KI-Haken oder Schlüssel)")
     }
 
     /** Ansage ohne Regeln und ohne KI */
-    private fun einfacheAnsage(a: Auftrag): Sammelansage.Eintrag {
+    private fun einfacheAnsage(a: Auftrag, quelle: String): Sammelansage.Eintrag {
         val art = Ansage.artFuer(a.packageName, Ansage.artOhneKi(a.title, a.text, a.isMessage, a.packageName), a.readContent)
         val ansage = if (Ansage.hideTitleFor(a.packageName, a.readContent)) {
             val thema = Ansage.thema(a.packageName, a.readContent, a.thema, false, null, a.title, a.appName)
@@ -350,8 +361,13 @@ class VorleserService : NotificationListenerService() {
         } else {
             Ansage.build(a.appName, a.title, a.text, a.readContent, art = art)
         }
-        return Sammelansage.Eintrag(a.appName, art, ansage)
+        val wegenFragezeichen = a.packageName == Prefs.CLAUDE_PACKAGE && art == KiDeutung.Art.RUECKFRAGE &&
+            Ansage.hatFragezeichen(a.title, a.text)
+        val vermerk = if (wegenFragezeichen) "$quelle · Fragezeichen im Text" else quelle
+        return Sammelansage.Eintrag(a.appName, art, ansage, quelle = vermerk)
     }
+
+    private fun quellenVermerk(quelle: String): String = if (quelle.isEmpty()) "" else "Quelle: $quelle · "
 
     /** Läuft auf dem Worker-Thread, nachdem alle Deutungen der Sammelphase fertig sind. */
     private fun flushBatch() {
@@ -359,20 +375,29 @@ class VorleserService : NotificationListenerService() {
         val sentence = Sammelansage.build(batch.toList(), mitInhalt = prefs.readContent)
         val infos = batchInfo.toList()
         val arten = batch.map { it.art }
+        val quellen = batch.map { it.quelle }
         batch.clear()
         batchInfo.clear()
         if (sentence.isEmpty()) {
-            infos.forEach { (app, info) -> protokoll(app, "Nicht gesprochen (leere Ansage)", info) }
+            infos.forEachIndexed { i, (app, info) ->
+                protokoll(app, "Nicht gesprochen (leere Ansage)", quellenVermerk(quellen[i]) + info)
+            }
             return
         }
-        speakOnMain(sentence, infos, sammelansage = true, arten = arten)
+        speakOnMain(sentence, infos, sammelansage = true, arten = arten, quellen = quellen)
     }
 
     /**
      * Gesprochen wird erst einige Sekunden nach dem Eingang (Sammelphase, KI).
      * Deshalb wird direkt vor dem Sprechen noch einmal geprüft, ob es noch passt.
      */
-    private fun speakOnMain(sentence: String, infos: List<Pair<String, String>>, sammelansage: Boolean, arten: List<KiDeutung.Art>) {
+    private fun speakOnMain(
+        sentence: String,
+        infos: List<Pair<String, String>>,
+        sammelansage: Boolean,
+        arten: List<KiDeutung.Art>,
+        quellen: List<String>,
+    ) {
         mainHandler.post {
             val grund = when {
                 !verbunden || worker == null -> "Dienst nicht verbunden"
@@ -380,7 +405,9 @@ class VorleserService : NotificationListenerService() {
                 else -> blockierGrund()
             }
             if (grund != null) {
-                infos.forEach { (app, info) -> protokoll(app, "Nicht gesprochen ($grund)", info) }
+                infos.forEachIndexed { i, (app, info) ->
+                    protokoll(app, "Nicht gesprochen ($grund)", quellenVermerk(quellen[i]) + info)
+                }
                 return@post
             }
             val mitGong = Sammelansage.mitGong(prefs.gongNurWichtig, arten)
@@ -409,7 +436,7 @@ class VorleserService : NotificationListenerService() {
             infos.forEachIndexed { i, (app, info) ->
                 val art = arten.getOrNull(i)?.takeIf { ausgabe == Speaker.Ausgabe.GESPROCHEN }
                 val erkannt = if (art != null) "erkannt als ${art.label} · " else ""
-                protokoll(app, ergebnis, "„$sentence“ · $erkannt$technik · $info")
+                protokoll(app, ergebnis, "„$sentence“ · ${quellenVermerk(quellen[i])}$erkannt$technik · $info")
             }
         }
     }

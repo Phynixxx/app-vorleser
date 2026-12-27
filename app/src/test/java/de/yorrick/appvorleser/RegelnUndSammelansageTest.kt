@@ -200,6 +200,28 @@ class RegelnUndSammelansageTest {
     }
 
     @Test
+    fun eintragOhneQuelleHatStandardwert() {
+        assertEquals("", Sammelansage.Eintrag("Claude", KiDeutung.Art.HINWEIS, "x").quelle)
+    }
+
+    @Test
+    fun hatFragezeichenImTextOderAmTitelende() {
+        assertTrue(Ansage.hatFragezeichen("Chat", "Soll ich? Ich warte."))
+        assertTrue(Ansage.hatFragezeichen("Weitermachen?", "Neue Antwort."))
+        assertFalse(Ansage.hatFragezeichen("Was? Ein Titel", "Neue Antwort."))
+        assertFalse(Ansage.hatFragezeichen(null, null))
+        // Links werden vorher entfernt, ihr Fragezeichen zählt nicht
+        assertFalse(Ansage.hatFragezeichen("Chat", "Siehe https://example.com/a?b=1"))
+    }
+
+    @Test
+    fun fehlerKurzOhneFehlermeldung() {
+        assertEquals("HTTP 429", KiDeutung.fehlerKurz(KiDeutung.HttpFehler(429, "geheim")))
+        assertEquals("LeereAntwort", KiDeutung.fehlerKurz(KiDeutung.LeereAntwort()))
+        assertEquals("UnknownHostException", KiDeutung.fehlerKurz(java.net.UnknownHostException("host")))
+    }
+
+    @Test
     fun artOhneKiBeiClaude() {
         val c = Prefs.CLAUDE_PACKAGE
         assertEquals(KiDeutung.Art.FREIGABE, Ansage.artOhneKi("Chat", "Claude needs your permission to run Bash", false, c))

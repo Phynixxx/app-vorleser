@@ -232,6 +232,9 @@ object Ansage {
 
     private fun woerter(s: String): List<String> = WORT.findAll(s).map { it.value.lowercase() }.toList()
 
+    /** Die Fragezeichen-Bedingung der einfachen Ansage, für den Vermerk im Verlauf. */
+    fun hatFragezeichen(title: String?, text: String?): Boolean = isQuestion(clean(title), clean(text))
+
     private fun isQuestion(cleanTitle: String, cleanText: String): Boolean =
         cleanText.contains('?') || cleanTitle.endsWith('?')
 

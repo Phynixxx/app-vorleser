@@ -44,7 +44,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - `SystemScreen.kt` – Seite „System“: Farben, Zugriff, Schnellschalter, Verlauf, Version und Updates
 - `AppsScreen.kt` – Seite „Apps“ mit Suche, Haken pro App und KI-Haken
 - `KiScreen.kt` – Seite „KI-Deutung“ mit Schalter, Schlüssel, Beispielen und Apps mit KI
-- `Verlauf.kt` – Verlauf der letzten 30 Benachrichtigungen angehakter Apps mit Ergebnis (eigene SharedPreferences, ohne Titel und Text; gespeichert wird nur der gesprochene Satz, der mit „Inhalt mit vorlesen“ bzw. „Thema nennen“ Inhalt bzw. Thema enthalten kann; beim Morgenbericht nur Metadaten, nie sein Text; Ringpuffer hat Unit-Tests)
+- `Verlauf.kt` – Verlauf der letzten 30 Benachrichtigungen angehakter Apps mit Ergebnis (eigene SharedPreferences, ohne Titel und Text; gespeichert wird nur der gesprochene Satz, der mit „Inhalt mit vorlesen“ bzw. „Thema nennen“ Inhalt bzw. Thema enthalten kann; beim Morgenbericht nur Metadaten, nie sein Text; zu jeder Deutung wird als Metadatum die Quelle gespeichert: Regel, KI, KI (Zwischenspeicher) oder ohne KI mit Grund; Ringpuffer hat Unit-Tests)
 - `VerlaufScreen.kt` – Seite „Letzte Benachrichtigungen“ mit dem Verlauf, neueste zuerst
 
 ## GitHub, Versionen und Updates

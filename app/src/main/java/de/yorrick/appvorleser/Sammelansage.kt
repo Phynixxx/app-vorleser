@@ -13,6 +13,8 @@ object Sammelansage {
         val ansage: String,
         val claude: Boolean = false,
         val gesichert: Boolean = false,
+        /** Woher die Deutung stammt, nur für den Verlauf, nie mit Titel oder Text. */
+        val quelle: String = "",
     )
 
     /**

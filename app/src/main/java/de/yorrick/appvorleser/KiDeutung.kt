@@ -60,7 +60,7 @@ object KiDeutung {
         Ordne die Benachrichtigung einer Art zu:
         - FREIGABE: Nur für Claude. Claude wartet auf die Erlaubnis oder Zustimmung des Nutzers für eine Aktion
           (Werkzeug, Befehl, Datei ändern, Zugriff, Allow, Erlauben, Approve, Genehmigen) und kann ohne sie nicht weiter.
-        - RUECKFRAGE: Der Nutzer selbst soll antworten oder entscheiden. Er sollte nachschauen.
+        - RUECKFRAGE: Jemand wartet auf eine Antwort oder Entscheidung. Der Nutzer sollte nachschauen.
         - LEERLAUF: Nur für Claude. Claude meldet ausschließlich, dass es nichts zu tun oder nichts Neues gibt, oder wann
           der nächste Check ist, zum Beispiel ein Kontroll- oder Statuslauf ohne Befund. Es gibt kein Ergebnis und
           keine Aufgabe für den Nutzer. Im Zweifel nicht LEERLAUF.
@@ -81,7 +81,9 @@ object KiDeutung {
            Enthält eine Claude-Antwort eine Frage an den Nutzer, ist sie RUECKFRAGE, nicht FERTIG.
            Keine Rückfrage ist es, wenn Claude schreibt, dass es vom Nutzer nichts braucht („Von dir brauche ich
            gerade nichts weiter“, „für dich nichts zu tun“), wenn es nur berichtet, dass etwas beauftragt oder
-           erledigt ist, oder wenn andere Personen auf etwas warten.
+           erledigt ist, oder wenn nur andere (Personen oder Agenten) warten und der Nutzer nichts beitragen soll.
+           Diese Ausnahmen gelten nur, wenn im Text keine Frage an den Nutzer steht. Eine direkte Frage an den Nutzer
+           geht immer vor, auch wenn Claude sonst nichts braucht.
         3. LEERLAUF nur, wenn Claude ausschließlich meldet, dass es nichts zu tun oder nichts Neues gibt oder wann der
            nächste Check ist. Im Zweifel nicht LEERLAUF. Die Ansage wird nicht vorgelesen, halte sie ganz kurz.
         4. FERTIG, wenn konkrete Arbeit erledigt ist und keine Frage offen ist: Beginne mit „Claude ist fertig“

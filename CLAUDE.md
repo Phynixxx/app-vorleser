@@ -12,7 +12,7 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - „Fertig“ oder „live“ heißt: geprüft, mit Beleg. Nenne, was geprüft wurde, das Ergebnis und was offen ist.
 - Befunde von Subagenten, aus Notizen oder aus Übergaben am Code prüfen, bevor sie übernommen werden.
 - Messen statt raten. Was nicht gemessen ist, heißt Vermutung. Eigene Fehler offen nennen.
-- Auf Yorricks PC pusht nur Yorrick. Für Cloud-Sitzungen gilt der Abschnitt „GitHub, Versionen und Updates“.
+- Auf Yorricks PC pusht nur Yorrick. Cloud-Sitzungen pushen nur Feature-Branches, siehe „GitHub, Versionen und Updates“.
 - Dieses Repo ist öffentlich. Nichts Privates hineinschreiben, auch nicht in Commits oder die Übergabe.
 
 ## Stack
@@ -59,6 +59,9 @@ Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, 
 - Repo: https://github.com/Phynixxx/app-vorleser (öffentlich, Quelle der Wahrheit)
 - Jeder Push startet `.github/workflows/release.yml`: Unit-Tests, Build und Signaturprüfung.
   Nur auf `main` entsteht danach ein GitHub-Release mit der APK, das die App über den Update-Knopf anbietet.
+- **Cloud-Sitzungen** dürfen Feature-Branches pushen und Pull Requests öffnen. Nach `main` bringt nur Yorrick etwas:
+  Cloud-Sitzungen pushen nie auf `main` und führen keinen Pull Request zusammen.
+  Grund: Jeder Push auf `main` baut ein Release, das die App als Update anbietet, auch bei reinen Doku-Änderungen.
 - Größere Änderungen erst auf einem Branch bauen lassen, dann per `git merge --ff-only` nach `main`
   (kein Merge-Commit, sonst steht „Merge branch …“ als Release-Text in der App).
 - Die Release-Beschreibung ist die Commit-Nachricht. Erste Zeile kurz und auf Deutsch, die App zeigt sie an.

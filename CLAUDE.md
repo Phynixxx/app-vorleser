@@ -7,6 +7,14 @@ läuft auf seinem Google Pixel 8 Pro. Kein Play Store.
 Das Projekt ist komplett kostenlos. Keine Dienste, Bibliotheken oder Modelle, die Geld kosten oder eine
 Zahlungsart verlangen. Kostenlose Stufen sind okay (z. B. Gemini API Free Tier, GitHub Actions bei öffentlichem Repo).
 
+## Zusammenarbeit
+- Antworten an Yorrick auf Deutsch, in kurzen Sätzen. Texte in der App richten sich an ihre Nutzer.
+- „Fertig“ oder „live“ heißt: geprüft, mit Beleg. Nenne, was geprüft wurde, das Ergebnis und was offen ist.
+- Befunde von Subagenten, aus Notizen oder aus Übergaben am Code prüfen, bevor sie übernommen werden.
+- Messen statt raten. Was nicht gemessen ist, heißt Vermutung. Eigene Fehler offen nennen.
+- Auf Yorricks PC pusht nur Yorrick. Für Cloud-Sitzungen gilt der Abschnitt „GitHub, Versionen und Updates“.
+- Dieses Repo ist öffentlich. Nichts Privates hineinschreiben, auch nicht in Commits oder die Übergabe.
+
 ## Stack
 - Kotlin 2.0.21, Jetpack Compose (BOM 2024.12.01), Material 3 (Terrakotta, Dynamic Color per Schalter)
 - AGP 8.7.3, Gradle 8.14.3 über den Wrapper, JDK 17+

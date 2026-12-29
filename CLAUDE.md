@@ -137,15 +137,16 @@ beiden niemals `Edit` oder `Write` in der Tool-Allowlist.
 
 ### Arbeitsweise
 
-Bei Code-Änderungen von nicht-trivialer Größe:
+Der Prüfumfang folgt der Änderung. Im Zweifel gilt die höhere Stufe.
 
-1. `minimal-change-engineer` setzt um
-2. `code-reviewer` liest den Diff
-3. `reality-checker` entscheidet, ob es aufs Handy darf
+| Änderung | Umsetzung und Prüfung |
+|---|---|
+| Texte, Farben, Abstände, Doku | Selbst umsetzen, betroffene Stelle prüfen, bei Code zusätzlich bauen |
+| Normale Logik | Selbst umsetzen, Unit-Tests und Build, danach einmal `code-reviewer` |
+| Vorlesen oder Schweigen, Ruhezeit, KI-Deutung und Datenschutz, gespeicherte Einstellungen, Berechtigungen, Dienst, Updater, Signatur, Workflow | Volle Kette: `minimal-change-engineer`, `code-reviewer`, `reality-checker` |
 
-Jeder Schritt ist ein eigener Auftrag. Setze eine Änderung nicht selbst um, wenn
-sie an einen dieser Agenten delegiert werden soll — auch dann nicht, wenn sie
-klein wirkt.
+Die volle Kette hat höchstens zwei Reparaturrunden. Was danach noch auffällt, geht als Befund an Yorrick.
+Jeder Schritt der Kette ist ein eigener Auftrag, damit niemand die eigene Arbeit prüft.
 
 ### Umgang mit den Ergebnissen
 

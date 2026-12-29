@@ -164,3 +164,13 @@ Jeder Schritt der Kette ist ein eigener Auftrag, damit niemand die eigene Arbeit
 Wenn ein Auftrag ausdrücklich Punkte ausschließt, sind das bewusste
 Entscheidungen und keine Versäumnisse. Erledige sie nicht „bei der Gelegenheit"
 mit. Melde stattdessen, was dir aufgefallen ist, und lass es entscheiden.
+
+## Übergabe zwischen Sitzungen
+
+Der Stand steht in `SESSION_HANDOFF.md`. Das ist die einzige Übergabe, für PC und Cloud gleich.
+
+- **Am Anfang:** Datei lesen und mit `git status` und `git log -5` vergleichen. Weicht beides ab, gilt das Repo.
+- **Am Ende:** Datei aktualisieren, unter 150 Zeilen: Stand, Belegt, Offen, Nächster Schritt, Fallstricke.
+  Dauerhafte Regeln gehören in diese Datei hier. Älteres wörtlich nach `archiv/` verschieben, nichts löschen.
+- Die Übergabe kommt in denselben Commit wie die Änderung. Ein eigener Commit auf `main` würde beim Push
+  ein neues Release auslösen, mit der Übergabe als Text in der App.

@@ -7,6 +7,7 @@
 
 ## Belegt
 - GitHub-Lauf zu `816f161` auf `main`: erfolgreich (Unit-Tests, Build, Signaturprüfung, Release).
+- 29.12.2026 lokal mit JDK 21: `gradlew testDebugUnitTest`, 83 Tests bestanden, EXIT=0.
 
 ## Offen
 - Beim Anlegen dieser Datei waren keine offenen App-Punkte im Repo notiert. Yorrick ergänzt sie bei Bedarf.
@@ -16,3 +17,4 @@
 
 ## Fallstricke
 - Jeder Push auf `main` veröffentlicht ein Release. Die Commit-Nachricht ist der Text, den die App anzeigt.
+- Gradle 8.14 startet nicht mit Java 25, das neue Android-Studio-Versionen mitbringen. `JAVA_HOME` auf ein JDK 17 oder 21 setzen.
